@@ -6,6 +6,7 @@ import { glob } from "glob";
 import OpenAI from "openai";
 import matter from "gray-matter";
 import "dotenv/config";
+import { processMarkdownContent } from "./markdown-processor";
 
 interface TranslatorOptions {
   sourceLang: string;
@@ -136,15 +137,23 @@ export default function llmTranslator(
           foundKeys.add(key);
 
           // Calculate hash
-          const currentHash = crypto.createHash('sha256').update(sourceContent).digest('hex');
+          const currentHash = crypto
+            .createHash("sha256")
+            .update(sourceContent)
+            .digest("hex");
 
           // Check for File Moves (Rename) - Only possible if Key (Slug) is preserved
-          if (translationState[key] && translationState[key].relativePath !== file) {
+          if (
+            translationState[key] &&
+            translationState[key].relativePath !== file
+          ) {
             const oldRelativePath = translationState[key].relativePath;
 
             if (translationState[key].sourceHash === currentHash) {
               // Case A: Content Match + Path Mismatch = Pure Move
-              logger.info(`Detected file move for slug "${key}": ${oldRelativePath} -> ${file}. Moving translations...`);
+              logger.info(
+                `Detected file move for slug "${key}": ${oldRelativePath} -> ${file}. Moving translations...`,
+              );
 
               for (const lang of translationState[key].completedLangs) {
                 const oldTargetDir = path.join(rootDir, contentDir, lang);
@@ -155,15 +164,14 @@ export default function llmTranslator(
 
                 try {
                   // Ensure new directory exists
-                  await fs.mkdir(path.dirname(newTargetPath), { recursive: true });
+                  await fs.mkdir(path.dirname(newTargetPath), {
+                    recursive: true,
+                  });
                   await fs.rename(oldTargetPath, newTargetPath);
                 } catch (e) {
-                  logger.warn(`Failed to move translation from ${oldRelativePath} to ${file} for ${lang}: ${e}`);
-                  // If move fails (e.g. source missing), we might need to re-translate.
-                  // But for now, we assume if we can't move, we'll just fall through to re-translate?
-                  // No, we are inside "continue". If we fail move, we leave state inconsistent?
-                  // Safe fallback: Remove lang from completedLangs so it re-translates later?
-                  // Or just let it be. If file missing, next run will generate it.
+                  logger.warn(
+                    `Failed to move translation from ${oldRelativePath} to ${file} for ${lang}: ${e}`,
+                  );
                 }
               }
 
@@ -173,18 +181,23 @@ export default function llmTranslator(
               continue; // Skip translation logic
             } else {
               // Case B: Content Mismatch + Path Mismatch = Move + Update
-              // We must clean up the old file location to avoid orphans
-              logger.info(`Detected file move with content update for slug "${key}". Cleaning up old path...`);
+              logger.info(
+                `Detected file move with content update for slug "${key}". Cleaning up old path...`,
+              );
 
               for (const lang of translationState[key].completedLangs) {
-                const oldTargetPath = path.join(rootDir, contentDir, lang, oldRelativePath);
+                const oldTargetPath = path.join(
+                  rootDir,
+                  contentDir,
+                  lang,
+                  oldRelativePath,
+                );
                 try {
                   await fs.unlink(oldTargetPath);
                 } catch (e) {
                   // Ignore
                 }
               }
-              // Proceed to normal translation flow which will write to new path
             }
           }
 
@@ -235,7 +248,7 @@ export default function llmTranslator(
                   model,
                   sourceFilePath,
                   targetFilePath,
-                  customInstructions
+                  customInstructions,
                 );
                 await fs.writeFile(targetFilePath, translatedContent);
 
@@ -308,32 +321,6 @@ function getKey(content: string, relativePath: string): string {
   return relativePath;
 }
 
-function adjustImagePaths(content: string, sourceFilePath: string, targetFilePath: string): string {
-  const regex = /!\[(.*?)\]\((.*?)\)/g;
-
-  return content.replace(regex, (match, alt, url) => {
-    if (url.startsWith('/') || url.startsWith('http') || url.startsWith('data:')) {
-      return match;
-    }
-
-    try {
-      const sourceDir = path.dirname(sourceFilePath);
-      const absImgPath = path.resolve(sourceDir, url);
-
-      const targetDir = path.dirname(targetFilePath);
-      let newRelPath = path.relative(targetDir, absImgPath);
-
-      if (!newRelPath.startsWith('.')) {
-        newRelPath = './' + newRelPath;
-      }
-
-      return `![${alt}](${newRelPath})`;
-    } catch (e) {
-      return match;
-    }
-  });
-}
-
 async function translateContent(
   openai: OpenAI,
   content: string,
@@ -358,7 +345,7 @@ async function translateContent(
 
   // 2. Prepare payload
   const payload: Record<string, string> = {
-    body: body
+    body: body,
   };
   if (data.title) payload.title = data.title;
   if (data.description) payload.description = data.description;
@@ -366,7 +353,8 @@ async function translateContent(
 
   // 3. Translate
   let translatedPayload: Record<string, string> = { ...payload };
-  const sourceLangName = sourceLang === "root" ? "the original language" : sourceLang;
+  const sourceLangName =
+    sourceLang === "root" ? "the original language" : sourceLang;
 
   const prompt = `
 You are a professional translator. Translate the content in the following JSON object from ${sourceLangName} to ${targetLang}.
@@ -394,25 +382,33 @@ ${JSON.stringify(payload, null, 2)}
     const responseContent = completion.choices[0].message.content || "{}";
     translatedPayload = JSON.parse(responseContent);
   } catch (e) {
-    logger.error(`LLM Translation failed or returned invalid JSON for ${targetLang}. Error: ${e}`);
+    logger.error(
+      `LLM Translation failed or returned invalid JSON for ${targetLang}. Error: ${e}`,
+    );
   }
 
   // 4. Reconstruct Data
   const translatedData = { ...data };
 
   if (translatedPayload.title) translatedData.title = translatedPayload.title;
-  if (translatedPayload.description) translatedData.description = translatedPayload.description;
-  if (translatedPayload.summary) translatedData.summary = translatedPayload.summary;
+  if (translatedPayload.description)
+    translatedData.description = translatedPayload.description;
+  if (translatedPayload.summary)
+    translatedData.summary = translatedPayload.summary;
 
   // Update Slug
   if (translatedData.slug) {
-    const cleanSlug = translatedData.slug.replace(/^\/+/, '');
+    const cleanSlug = translatedData.slug.replace(/^\/+/, "");
     translatedData.slug = `${targetLang}/${cleanSlug}`;
   }
 
-  // Adjust Image Paths
-  const finalBody = adjustImagePaths(translatedPayload.body || body, sourceFilePath, targetFilePath);
+  // 5. Post-process (Adjust paths using pipeline)
+  const finalBody = processMarkdownContent(
+    translatedPayload.body || body,
+    sourceFilePath,
+    targetFilePath,
+  );
 
-  // 5. Stringify
+  // 6. Stringify
   return matter.stringify(finalBody, translatedData);
 }
