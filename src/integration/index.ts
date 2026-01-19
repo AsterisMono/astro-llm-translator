@@ -75,7 +75,20 @@ export default function llmTranslator(
           // File doesn't exist or is invalid, start fresh
         }
 
-        let stateChanged = false;
+        // Helper to save state immediately
+        const saveState = async () => {
+          try {
+            await fs.writeFile(
+              stateFilePath,
+              JSON.stringify(translationState, null, 2),
+            );
+          } catch (e) {
+            logger.error(
+              `Failed to save translation state: ${e instanceof Error ? e.message : String(e)}`,
+            );
+          }
+        };
+
         const isRootSource = sourceLang === "root";
 
         // Determine source directory
@@ -134,8 +147,9 @@ export default function llmTranslator(
               translationState[key].sourceMtime = currentMtime;
               translationState[key].relativePath = file;
               translationState[key].completedLangs = [];
-              stateChanged = true;
             }
+            // Save immediately when we detect a new/updated file
+            await saveState();
           }
 
           for (const lang of targetLangs) {
@@ -166,9 +180,9 @@ export default function llmTranslator(
                 );
                 await fs.writeFile(targetFilePath, translatedContent);
 
-                // Update state
+                // Update state and save immediately
                 translationState[key].completedLangs.push(lang);
-                stateChanged = true;
+                await saveState();
 
                 logger.info(`✓ Translated ${file} to ${lang}`);
               } catch (error) {
@@ -187,8 +201,6 @@ export default function llmTranslator(
           if (!foundKeys.has(key)) {
             logger.info(`Source file for key "${key}" deleted. Cleaning up...`);
 
-            // Use stored relativePath for accurate deletion
-            // Fallback to key if relativePath is missing (legacy state)
             const relativePath = translationState[key].relativePath || key;
 
             for (const lang of targetLangs) {
@@ -204,16 +216,9 @@ export default function llmTranslator(
             }
 
             delete translationState[key];
-            stateChanged = true;
+            // Save immediately after deletion
+            await saveState();
           }
-        }
-
-        if (stateChanged) {
-          await fs.writeFile(
-            stateFilePath,
-            JSON.stringify(translationState, null, 2),
-          );
-          logger.info("Updated translation state.");
         }
 
         logger.info("LLM Translation complete.");
