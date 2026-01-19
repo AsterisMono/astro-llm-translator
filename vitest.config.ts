@@ -5,6 +5,5 @@ export default getViteConfig({
   test: {
     // Vitest configuration
     includeSource: ['src/**/*.{js,ts}'],
-    setupFiles: ['./src/test/setup.ts'],
   },
 });

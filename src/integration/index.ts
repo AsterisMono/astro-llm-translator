@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { glob } from "glob";
 import OpenAI from "openai";
+import matter from "gray-matter";
 import "dotenv/config";
 
 interface TranslatorOptions {
@@ -49,8 +50,13 @@ export default function llmTranslator(
         const apiKey =
           openaiConfig.apiKey ||
           process.env.OPENAI_API_KEY ||
-          process.env.OPENROUTER_API_KEY ||
-          "mock-key";
+          process.env.OPENROUTER_API_KEY;
+
+        if (!apiKey) {
+          logger.error("No OpenAI API Key found. Translation skipped.");
+          return;
+        }
+
         const baseURL =
           openaiConfig.baseURL ||
           process.env.OPENAI_BASE_URL ||
@@ -111,8 +117,6 @@ export default function llmTranslator(
         if (sourceFiles.length === 0) {
           logger.warn(`No source files found in ${sourceDir}`);
         }
-
-        const isMock = apiKey === "mock-key";
 
         for (const file of sourceFiles) {
           const sourceFilePath = path.join(sourceDir, file);
@@ -176,7 +180,6 @@ export default function llmTranslator(
                   lang,
                   logger,
                   model,
-                  isMock,
                 );
                 await fs.writeFile(targetFilePath, translatedContent);
 
@@ -228,10 +231,19 @@ export default function llmTranslator(
 }
 
 function getKey(content: string, relativePath: string): string {
+  try {
+    const parsed = matter(content);
+    if (parsed.data.slug) {
+      return parsed.data.slug;
+    }
+  } catch (e) {
+    // Fallback
+  }
+
+  // Fallback regex
   const match = content.match(/^---([\s\S]*?)---/);
   if (match) {
     const frontmatter = match[1];
-    // Simple regex to match "slug: value" or "slug: 'value'"
     const slugMatch = frontmatter.match(/^\s*slug:\s*(.+)$/m);
     if (slugMatch) {
       return slugMatch[1].trim().replace(/^['"]|['"]$/g, "");
@@ -247,36 +259,70 @@ async function translateContent(
   targetLang: string,
   logger: any,
   model: string,
-  isMock: boolean,
 ): Promise<string> {
-  // If no API key is set, return a mock translation
-  if (isMock) {
-    logger.warn("No valid API key found. Using mock translation.");
-    return content
-      .replace(/^title: "(.*)"/m, `title: "[${targetLang}] $1"`)
-      .replace(/^# (.*)/m, `# [${targetLang}] $1`);
+  // 1. Parse source content
+  let parsed;
+  try {
+    parsed = matter(content);
+  } catch (e) {
+    logger.error(`Failed to parse source content with gray-matter: ${e}`);
+    return content; // Fallback
   }
 
-  const sourceLangName =
-    sourceLang === "root" ? "the original language" : sourceLang;
+  const { data, content: body } = parsed;
 
-  // Basic prompt to preserve frontmatter and translate content
+  // 2. Prepare payload
+  const payload: Record<string, string> = {
+    body: body
+  };
+  if (data.title) payload.title = data.title;
+  if (data.description) payload.description = data.description;
+  if (data.summary) payload.summary = data.summary;
+
+  // 3. Translate
+  let translatedPayload: Record<string, string> = { ...payload };
+  const sourceLangName = sourceLang === "root" ? "the original language" : sourceLang;
+
   const prompt = `
-    You are a professional translator. Translate the following Markdown content from ${sourceLangName} to ${targetLang}.
+You are a professional translator. Translate the content in the following JSON object from ${sourceLangName} to ${targetLang}.
 
-    IMPORTANT INSTRUCTIONS:
-    1. Preserve the Frontmatter (YAML block between ---) exactly as is, BUT translate values for keys like 'title', 'description', or 'summary' if they exist. Do NOT translate keys like 'date', 'slug', 'tags', 'layout'.
-    2. Preserve all Markdown formatting (headers, lists, links, code blocks).
-    3. Do not output any explanations, just the translated markdown.
+INSTRUCTIONS:
+1. Return ONLY a valid JSON object. Do not include markdown code blocks.
+2. The JSON keys must match the input exactly ("title", "description", "body", etc.).
+3. Translate the VALUES associated with the keys.
+4. For the "body" key, preserve all Markdown formatting (headers, lists, links).
+5. Do NOT translate technical terms if inappropriate.
 
-    Content to translate:
-    ${content}
-    `;
+Input JSON:
+${JSON.stringify(payload, null, 2)}
+  `;
 
-  const completion = await openai.chat.completions.create({
-    messages: [{ role: "user", content: prompt }],
-    model: model,
-  });
+  try {
+    const completion = await openai.chat.completions.create({
+      messages: [{ role: "user", content: prompt }],
+      model: model,
+      response_format: { type: "json_object" },
+    });
 
-  return completion.choices[0].message.content || content;
+    const responseContent = completion.choices[0].message.content || "{}";
+    translatedPayload = JSON.parse(responseContent);
+  } catch (e) {
+    logger.error(`LLM Translation failed or returned invalid JSON for ${targetLang}. Error: ${e}`);
+  }
+
+  // 4. Reconstruct Data
+  const translatedData = { ...data };
+
+  if (translatedPayload.title) translatedData.title = translatedPayload.title;
+  if (translatedPayload.description) translatedData.description = translatedPayload.description;
+  if (translatedPayload.summary) translatedData.summary = translatedPayload.summary;
+
+  // Update Slug
+  if (translatedData.slug) {
+    const cleanSlug = translatedData.slug.replace(/^\/+/, '');
+    translatedData.slug = `${targetLang}/${cleanSlug}`;
+  }
+
+  // 5. Stringify
+  return matter.stringify(translatedPayload.body || body, translatedData);
 }
