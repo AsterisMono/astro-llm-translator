@@ -1,6 +1,7 @@
 import type { AstroIntegration } from "astro";
 import fs from "node:fs/promises";
 import path from "node:path";
+import crypto from "node:crypto";
 import { glob } from "glob";
 import OpenAI from "openai";
 import matter from "gray-matter";
@@ -17,11 +18,11 @@ interface TranslatorOptions {
   };
 }
 
-// Map<Key, { sourceMtime, relativePath, completedLangs }>
+// Map<Key, { sourceHash, relativePath, completedLangs }>
 type TranslationState = Record<
   string,
   {
-    sourceMtime: number;
+    sourceHash: string;
     relativePath: string;
     completedLangs: string[];
   }
@@ -121,11 +122,9 @@ export default function llmTranslator(
         for (const file of sourceFiles) {
           const sourceFilePath = path.join(sourceDir, file);
           let sourceContent = "";
-          let sourceStats;
 
           try {
             sourceContent = await fs.readFile(sourceFilePath, "utf-8");
-            sourceStats = await fs.stat(sourceFilePath);
           } catch (e) {
             logger.error(`Failed to read source file: ${file}`);
             continue;
@@ -133,22 +132,24 @@ export default function llmTranslator(
 
           const key = getKey(sourceContent, file);
           foundKeys.add(key);
-          const currentMtime = sourceStats.mtimeMs;
+
+          // Calculate hash
+          const currentHash = crypto.createHash('sha256').update(sourceContent).digest('hex');
 
           // Initialize state entry if missing or if source has changed
           if (
             !translationState[key] ||
-            currentMtime > translationState[key].sourceMtime
+            currentHash !== translationState[key].sourceHash
           ) {
             if (!translationState[key]) {
               translationState[key] = {
-                sourceMtime: currentMtime,
+                sourceHash: currentHash,
                 relativePath: file,
                 completedLangs: [],
               };
             } else {
-              // Source updated: update mtime, relativePath and clear completedLangs
-              translationState[key].sourceMtime = currentMtime;
+              // Source updated: update hash, relativePath and clear completedLangs
+              translationState[key].sourceHash = currentHash;
               translationState[key].relativePath = file;
               translationState[key].completedLangs = [];
             }

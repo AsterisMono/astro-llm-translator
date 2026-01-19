@@ -2,10 +2,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import llmTranslator from "./index";
 import fs from "node:fs/promises";
 import { glob } from "glob";
+import { createHash } from "node:crypto";
 
 // Mock dependencies
 vi.mock("node:fs/promises");
 vi.mock("glob");
+// ... rest of file
 
 // Mock OpenAI locally to control it
 const mockCreate = vi.fn();
@@ -63,14 +65,14 @@ describe("astro-llm-translator integration", () => {
     // 1. .translator.json exists with a file that no longer exists
     const mockState = {
       "deleted-slug": {
-        sourceMtime: 1000,
+        sourceHash: "old-hash",
         relativePath: "deleted-file.md",
         completedLangs: ["es"],
       },
     };
 
+    // readFile called for state only (glob returns empty)
     (fs.readFile as any).mockResolvedValue(JSON.stringify(mockState));
-    (fs.stat as any).mockResolvedValue({ mtimeMs: 2000 });
 
     // 2. glob returns EMPTY list (source file deleted)
     (glob as any).mockResolvedValue([]);
@@ -106,8 +108,11 @@ describe("astro-llm-translator integration", () => {
     const setupHook = integration.hooks["astro:config:setup"];
 
     // Mock FS
-    (fs.readFile as any).mockResolvedValue("{}"); // Empty state
-    (fs.stat as any).mockResolvedValue({ mtimeMs: 2000 });
+    // 1. State read (empty)
+    // 2. Source file read
+    (fs.readFile as any)
+      .mockResolvedValueOnce("{}") // State
+      .mockResolvedValueOnce("content"); // Source content
 
     // Mock glob
     (glob as any).mockResolvedValue(["root-file.md"]);
@@ -121,8 +126,6 @@ describe("astro-llm-translator integration", () => {
     await setupHook({ command: "build", logger: mockLogger });
 
     // Assert glob was called with correct ignore patterns and cwd
-    // cwd should end with src/content/docs (not src/content/docs/root)
-    // ignore should contain target langs
     expect(glob).toHaveBeenCalledWith(
       "**/*.{md,mdx}",
       expect.objectContaining({
@@ -141,8 +144,12 @@ describe("astro-llm-translator integration", () => {
     const setupHook = integration.hooks['astro:config:setup'];
 
     // Mock FS
-    (fs.readFile as any).mockResolvedValue('---\ntitle: "Original"\n---\n# Body');
-    (fs.stat as any).mockResolvedValue({ mtimeMs: 2000 });
+    // 1. State read
+    // 2. Source read
+    (fs.readFile as any)
+      .mockResolvedValueOnce("{}")
+      .mockResolvedValueOnce('---\ntitle: "Original"\n---\n# Body');
+
     (glob as any).mockResolvedValue(['special.md']);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
@@ -181,8 +188,10 @@ describe("astro-llm-translator integration", () => {
     const setupHook = integration.hooks['astro:config:setup'];
 
     // Mock FS
-    (fs.readFile as any).mockResolvedValue('---\ntitle: "Slug Test"\nslug: example-slug\n---\n# Body');
-    (fs.stat as any).mockResolvedValue({ mtimeMs: 2000 });
+    (fs.readFile as any)
+      .mockResolvedValueOnce("{}")
+      .mockResolvedValueOnce('---\ntitle: "Slug Test"\nslug: example-slug\n---\n# Body');
+
     (glob as any).mockResolvedValue(['slug-test.md']);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
@@ -204,12 +213,102 @@ describe("astro-llm-translator integration", () => {
     await setupHook({ command: 'build', logger: mockLogger });
 
     // Assert fs.writeFile called with prefixed slug
-    // Expected: slug: fr/example-slug
     const expectedContentMatcher = expect.stringMatching(/slug: fr\/example-slug/);
 
     expect(fs.writeFile).toHaveBeenCalledWith(
       expect.stringContaining('fr/slug-test.md'),
       expectedContentMatcher
+    );
+  });
+
+  it('should skip translation when hash matches (content unchanged)', async () => {
+    const integration = llmTranslator({
+      sourceLang: 'en',
+      targetLangs: ['es'],
+      openai: { apiKey: 'test' }
+    });
+    const setupHook = integration.hooks['astro:config:setup'];
+
+    const content = "Unchanged Content";
+    const hash = createHash('sha256').update(content).digest('hex');
+
+    // Mock FS
+    // 1. State with matching hash
+    const mockState = {
+      "unchanged.md": {
+        sourceHash: hash,
+        relativePath: "unchanged.md",
+        completedLangs: ["es"]
+      }
+    };
+
+    (fs.readFile as any)
+      .mockResolvedValueOnce(JSON.stringify(mockState))
+      .mockResolvedValueOnce(content);
+
+    (glob as any).mockResolvedValue(['unchanged.md']);
+    (fs.mkdir as any).mockResolvedValue(undefined);
+    (fs.writeFile as any).mockResolvedValue(undefined);
+
+    // Run hook
+    // @ts-ignore
+    await setupHook({ command: 'build', logger: mockLogger });
+
+    // Assert OpenAI NOT called
+    expect(mockCreate).not.toHaveBeenCalled();
+    // Assert log "Skipping"
+    expect(mockLogger.info).toHaveBeenCalledWith(expect.stringContaining('Skipping unchanged.md (es) - up to date'));
+  });
+
+  it('should translate when hash mismatch (content changed)', async () => {
+    const integration = llmTranslator({
+      sourceLang: 'en',
+      targetLangs: ['es'],
+      openai: { apiKey: 'test' }
+    });
+    const setupHook = integration.hooks['astro:config:setup'];
+
+    const content = "New Content";
+
+    // Mock FS
+    // 1. State with OLD hash
+    const mockState = {
+      "changed.md": {
+        sourceHash: "old-hash-value",
+        relativePath: "changed.md",
+        completedLangs: ["es"]
+      }
+    };
+
+    (fs.readFile as any)
+      .mockResolvedValueOnce(JSON.stringify(mockState))
+      .mockResolvedValueOnce(content);
+
+    (glob as any).mockResolvedValue(['changed.md']);
+    (fs.mkdir as any).mockResolvedValue(undefined);
+    (fs.writeFile as any).mockResolvedValue(undefined);
+
+    // Customize Mock OpenAI response
+    mockCreate.mockResolvedValue({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            body: "Translated New Content"
+          })
+        }
+      }]
+    });
+
+    // Run hook
+    // @ts-ignore
+    await setupHook({ command: 'build', logger: mockLogger });
+
+    // Assert OpenAI WAS called
+    expect(mockCreate).toHaveBeenCalled();
+    // Assert file written
+    expect(fs.writeFile).toHaveBeenCalledWith(
+      expect.stringContaining('es/changed.md'),
+      expect.stringContaining('Translated New Content')
     );
   });
 });
