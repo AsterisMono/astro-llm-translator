@@ -491,4 +491,53 @@ describe("astro-llm-translator integration", () => {
       expect.stringContaining('![Rel](../../assets/img.png)')
     );
   });
+
+  it('should handle file moves (rename) correctly by moving translations when hash matches', async () => {
+    const integration = llmTranslator({
+      sourceLang: 'en',
+      targetLangs: ['es'],
+      openai: { apiKey: 'test' }
+    });
+    const setupHook = integration.hooks['astro:config:setup'];
+
+    const content = '---\nslug: moved-slug\n---\nContent';
+    const hash = createHash('sha256').update(content).digest('hex');
+
+    // State tracks "old.md"
+    const mockState = {
+      "moved-slug": {
+        sourceHash: hash,
+        relativePath: "old.md",
+        completedLangs: ["es"]
+      }
+    };
+
+    // FS: old.md gone, new.md exists
+    (fs.readFile as any)
+      .mockResolvedValueOnce(JSON.stringify(mockState)) // State read
+      .mockResolvedValueOnce(content); // Source file read
+
+    (glob as any).mockResolvedValue(['folder/new.md']);
+
+    (fs.mkdir as any).mockResolvedValue(undefined);
+    (fs.writeFile as any).mockResolvedValue(undefined);
+    (fs.rename as any).mockResolvedValue(undefined); // Mock rename
+
+    // Run hook
+    // @ts-ignore
+    await setupHook({ command: 'build', logger: mockLogger });
+
+    // Assert:
+    // 1. OpenAI NOT called (hash match)
+    expect(mockCreate).not.toHaveBeenCalled();
+
+    // 2. fs.rename CALLED (es/old.md -> es/folder/new.md)
+    expect(fs.rename).toHaveBeenCalledWith(
+      expect.stringContaining('es/old.md'),
+      expect.stringContaining('es/folder/new.md')
+    );
+
+    // 3. State updated (check logs)
+    expect(mockLogger.info).toHaveBeenCalledWith(expect.stringContaining('Detected file move'));
+  });
 });

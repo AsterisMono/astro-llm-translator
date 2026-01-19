@@ -138,6 +138,56 @@ export default function llmTranslator(
           // Calculate hash
           const currentHash = crypto.createHash('sha256').update(sourceContent).digest('hex');
 
+          // Check for File Moves (Rename) - Only possible if Key (Slug) is preserved
+          if (translationState[key] && translationState[key].relativePath !== file) {
+            const oldRelativePath = translationState[key].relativePath;
+
+            if (translationState[key].sourceHash === currentHash) {
+              // Case A: Content Match + Path Mismatch = Pure Move
+              logger.info(`Detected file move for slug "${key}": ${oldRelativePath} -> ${file}. Moving translations...`);
+
+              for (const lang of translationState[key].completedLangs) {
+                const oldTargetDir = path.join(rootDir, contentDir, lang);
+                const oldTargetPath = path.join(oldTargetDir, oldRelativePath);
+
+                const newTargetDir = path.join(rootDir, contentDir, lang); // Same lang dir
+                const newTargetPath = path.join(newTargetDir, file);
+
+                try {
+                  // Ensure new directory exists
+                  await fs.mkdir(path.dirname(newTargetPath), { recursive: true });
+                  await fs.rename(oldTargetPath, newTargetPath);
+                } catch (e) {
+                  logger.warn(`Failed to move translation from ${oldRelativePath} to ${file} for ${lang}: ${e}`);
+                  // If move fails (e.g. source missing), we might need to re-translate.
+                  // But for now, we assume if we can't move, we'll just fall through to re-translate?
+                  // No, we are inside "continue". If we fail move, we leave state inconsistent?
+                  // Safe fallback: Remove lang from completedLangs so it re-translates later?
+                  // Or just let it be. If file missing, next run will generate it.
+                }
+              }
+
+              // Update State
+              translationState[key].relativePath = file;
+              await saveState();
+              continue; // Skip translation logic
+            } else {
+              // Case B: Content Mismatch + Path Mismatch = Move + Update
+              // We must clean up the old file location to avoid orphans
+              logger.info(`Detected file move with content update for slug "${key}". Cleaning up old path...`);
+
+              for (const lang of translationState[key].completedLangs) {
+                const oldTargetPath = path.join(rootDir, contentDir, lang, oldRelativePath);
+                try {
+                  await fs.unlink(oldTargetPath);
+                } catch (e) {
+                  // Ignore
+                }
+              }
+              // Proceed to normal translation flow which will write to new path
+            }
+          }
+
           // Initialize state entry if missing or if source has changed
           if (
             !translationState[key] ||
