@@ -183,6 +183,8 @@ export default function llmTranslator(
                   lang,
                   logger,
                   model,
+                  sourceFilePath,
+                  targetFilePath,
                   customInstructions
                 );
                 await fs.writeFile(targetFilePath, translatedContent);
@@ -256,6 +258,32 @@ function getKey(content: string, relativePath: string): string {
   return relativePath;
 }
 
+function adjustImagePaths(content: string, sourceFilePath: string, targetFilePath: string): string {
+  const regex = /!\[(.*?)\]\((.*?)\)/g;
+
+  return content.replace(regex, (match, alt, url) => {
+    if (url.startsWith('/') || url.startsWith('http') || url.startsWith('data:')) {
+      return match;
+    }
+
+    try {
+      const sourceDir = path.dirname(sourceFilePath);
+      const absImgPath = path.resolve(sourceDir, url);
+
+      const targetDir = path.dirname(targetFilePath);
+      let newRelPath = path.relative(targetDir, absImgPath);
+
+      if (!newRelPath.startsWith('.')) {
+        newRelPath = './' + newRelPath;
+      }
+
+      return `![${alt}](${newRelPath})`;
+    } catch (e) {
+      return match;
+    }
+  });
+}
+
 async function translateContent(
   openai: OpenAI,
   content: string,
@@ -263,6 +291,8 @@ async function translateContent(
   targetLang: string,
   logger: any,
   model: string,
+  sourceFilePath: string,
+  targetFilePath: string,
   customInstructions?: string,
 ): Promise<string> {
   // 1. Parse source content
@@ -297,7 +327,7 @@ INSTRUCTIONS:
 1. Return ONLY a valid JSON object. Do not include markdown code blocks.
 2. The JSON keys must match the input exactly ("title", "description", "body", etc.).
 3. Translate the VALUES associated with the keys.
-4. For the "body" key, preserve all Markdown formatting (headers, lists, links).
+4. For the "body" key, preserve all Markdown formatting (headers, lists, links) exactly.
 5. Do NOT translate technical terms if inappropriate.
 
 Input JSON:
@@ -330,6 +360,9 @@ ${JSON.stringify(payload, null, 2)}
     translatedData.slug = `${targetLang}/${cleanSlug}`;
   }
 
+  // Adjust Image Paths
+  const finalBody = adjustImagePaths(translatedPayload.body || body, sourceFilePath, targetFilePath);
+
   // 5. Stringify
-  return matter.stringify(translatedPayload.body || body, translatedData);
+  return matter.stringify(finalBody, translatedData);
 }

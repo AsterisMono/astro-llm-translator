@@ -355,4 +355,140 @@ describe("astro-llm-translator integration", () => {
       })
     );
   });
+
+  it('should adjust relative image paths correctly when nesting changes', async () => {
+    const integration = llmTranslator({
+      sourceLang: 'root',
+      targetLangs: ['es'],
+      openai: { apiKey: 'test' }
+    });
+    const setupHook = integration.hooks['astro:config:setup'];
+
+    // Mock FS
+    (fs.readFile as any)
+      .mockResolvedValueOnce("{}")
+      .mockResolvedValueOnce('---\ntitle: "Img"\n---\n![Alt](./assets/image.png)');
+
+    (glob as any).mockResolvedValue(['index.md']);
+    (fs.mkdir as any).mockResolvedValue(undefined);
+    (fs.writeFile as any).mockResolvedValue(undefined);
+
+    // Customize Mock OpenAI response
+    mockCreate.mockResolvedValue({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            body: "![Alt](./assets/image.png)"
+          })
+        }
+      }]
+    });
+
+    // Run hook
+    // @ts-ignore
+    await setupHook({ command: 'build', logger: mockLogger });
+
+    // Assert fs.writeFile called with Adjusted Path
+    // Source: src/content/docs/index.md
+    // Target: src/content/docs/es/index.md
+    // ./assets/image.png -> ../assets/image.png
+
+    expect(fs.writeFile).toHaveBeenCalledWith(
+      expect.stringContaining('es/index.md'),
+      expect.stringContaining('![Alt](../assets/image.png)')
+    );
+  });
+
+  it('should NOT adjust absolute paths or URLs', async () => {
+    const integration = llmTranslator({
+      sourceLang: 'en',
+      targetLangs: ['es'],
+      openai: { apiKey: 'test' }
+    });
+    const setupHook = integration.hooks['astro:config:setup'];
+
+    const content = '![Abs](/abs.png) and ![Url](https://example.com/img.png)';
+
+    // Mock FS
+    (fs.readFile as any)
+      .mockResolvedValueOnce("{}")
+      .mockResolvedValueOnce(content);
+
+    (glob as any).mockResolvedValue(['index.md']);
+    (fs.mkdir as any).mockResolvedValue(undefined);
+    (fs.writeFile as any).mockResolvedValue(undefined);
+
+    // Mock OpenAI
+    mockCreate.mockResolvedValue({
+      choices: [{
+        message: {
+          content: JSON.stringify({ body: content })
+        }
+      }]
+    });
+
+    // Run hook
+    // @ts-ignore
+    await setupHook({ command: 'build', logger: mockLogger });
+
+    // Assert paths are unchanged
+    expect(fs.writeFile).toHaveBeenCalledWith(
+      expect.stringContaining('es/index.md'),
+      expect.stringContaining('![Abs](/abs.png)')
+    );
+    expect(fs.writeFile).toHaveBeenCalledWith(
+      expect.stringContaining('es/index.md'),
+      expect.stringContaining('![Url](https://example.com/img.png)')
+    );
+  });
+
+  it('should maintain correct relative paths when hierarchy depth is preserved', async () => {
+    const integration = llmTranslator({
+      sourceLang: 'en',
+      targetLangs: ['es'],
+      contentDir: 'src/content/docs',
+      openai: { apiKey: 'test' }
+    });
+    const setupHook = integration.hooks['astro:config:setup'];
+
+    // Source: src/content/docs/en/nested/page.md
+    // Target: src/content/docs/es/nested/page.md
+    // Image: ../../assets/img.png (relative to page.md)
+
+    const content = '![Rel](../../assets/img.png)';
+
+    // Mock FS
+    (fs.readFile as any)
+      .mockResolvedValueOnce("{}")
+      .mockResolvedValueOnce(content);
+
+    (glob as any).mockResolvedValue(['nested/page.md']);
+    (fs.mkdir as any).mockResolvedValue(undefined);
+    (fs.writeFile as any).mockResolvedValue(undefined);
+
+    // Mock OpenAI
+    mockCreate.mockResolvedValue({
+      choices: [{
+        message: {
+          content: JSON.stringify({ body: content })
+        }
+      }]
+    });
+
+    // Run hook
+    // @ts-ignore
+    await setupHook({ command: 'build', logger: mockLogger });
+
+    // Assert path remains ../../assets/img.png
+    // Logic:
+    // Source Dir: .../en/nested
+    // Abs Img: .../en/assets/img.png (WAIT! ../../ from en/nested goes to en/ then src/content/docs. So assets is in src/content/docs/assets)
+    // Target Dir: .../es/nested
+    // Relative from Target to Abs Img: ../../assets/img.png
+
+    expect(fs.writeFile).toHaveBeenCalledWith(
+      expect.stringContaining('es/nested/page.md'),
+      expect.stringContaining('![Rel](../../assets/img.png)')
+    );
+  });
 });
