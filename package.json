@@ -1,0 +1,50 @@
+{
+  "name": "astro-llm-translator",
+  "type": "module",
+  "version": "0.0.1",
+  "description": "Astro integration to automatically translate content using LLMs.",
+  "keywords": [
+    "astro",
+    "astro-integration",
+    "i18n",
+    "translation",
+    "llm",
+    "openai"
+  ],
+  "author": "Noa Virellia",
+  "license": "GPL-3.0-only",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "build:lib": "tsup src/integration/index.ts --format esm --dts --clean",
+    "preview": "astro preview",
+    "astro": "astro",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "dotenv": "^17.2.3",
+    "glob": "^13.0.0",
+    "openai": "^6.16.0"
+  },
+  "peerDependencies": {
+    "astro": "^5.0.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.3.11",
+    "@types/node": "^25.0.9",
+    "astro": "^5.16.11",
+    "tsup": "^8.5.1",
+    "vitest": "^4.0.17"
+  }
+}
