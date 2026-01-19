@@ -11,6 +11,7 @@ interface TranslatorOptions {
   sourceLang: string;
   targetLangs: string[];
   contentDir?: string;
+  customInstructions?: string;
   openai?: {
     baseURL?: string;
     apiKey?: string;
@@ -35,6 +36,7 @@ export default function llmTranslator(
     sourceLang,
     targetLangs,
     contentDir = "src/content/docs",
+    customInstructions,
     openai: openaiConfig = {},
   } = options;
 
@@ -181,6 +183,7 @@ export default function llmTranslator(
                   lang,
                   logger,
                   model,
+                  customInstructions
                 );
                 await fs.writeFile(targetFilePath, translatedContent);
 
@@ -260,6 +263,7 @@ async function translateContent(
   targetLang: string,
   logger: any,
   model: string,
+  customInstructions?: string,
 ): Promise<string> {
   // 1. Parse source content
   let parsed;
@@ -286,6 +290,8 @@ async function translateContent(
 
   const prompt = `
 You are a professional translator. Translate the content in the following JSON object from ${sourceLangName} to ${targetLang}.
+
+${customInstructions || ""}
 
 INSTRUCTIONS:
 1. Return ONLY a valid JSON object. Do not include markdown code blocks.

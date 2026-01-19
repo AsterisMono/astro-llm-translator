@@ -311,4 +311,48 @@ describe("astro-llm-translator integration", () => {
       expect.stringContaining('Translated New Content')
     );
   });
+
+  it('should include custom instructions in prompt', async () => {
+    const integration = llmTranslator({
+      sourceLang: 'en',
+      targetLangs: ['es'],
+      customInstructions: 'Translate in a pirate style.',
+      openai: { apiKey: 'test' }
+    });
+    const setupHook = integration.hooks['astro:config:setup'];
+
+    // Mock FS
+    (fs.readFile as any)
+      .mockResolvedValueOnce("{}")
+      .mockResolvedValueOnce("Some content");
+
+    (glob as any).mockResolvedValue(['pirate.md']);
+    (fs.mkdir as any).mockResolvedValue(undefined);
+    (fs.writeFile as any).mockResolvedValue(undefined);
+
+    // Customize Mock OpenAI response
+    mockCreate.mockResolvedValue({
+      choices: [{
+        message: {
+          content: JSON.stringify({ body: "Pirate Content" })
+        }
+      }]
+    });
+
+    // Run hook
+    // @ts-ignore
+    await setupHook({ command: 'build', logger: mockLogger });
+
+    // Assert OpenAI was called with custom instructions
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messages: expect.arrayContaining([
+          expect.objectContaining({
+            role: 'user',
+            content: expect.stringContaining('Translate in a pirate style.')
+          })
+        ])
+      })
+    );
+  });
 });
