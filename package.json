@@ -15,25 +15,31 @@
   "license": "GPL-3.0-only",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "types": "./dist/integration/index.d.ts",
+      "import": "./dist/integration/index.js"
+    },
+    "./starlight": {
+      "types": "./dist/starlight/index.d.ts",
+      "import": "./dist/starlight/index.js"
     }
   },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./dist/integration/index.js",
+  "types": "./dist/integration/index.d.ts",
   "files": [
     "dist"
   ],
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "build:lib": "tsup src/integration/index.ts --format esm --dts --clean",
+    "build:lib": "tsup src/integration/index.ts src/starlight/index.ts --format esm --dts --clean",
     "preview": "astro preview",
     "astro": "astro",
     "test": "vitest run"
   },
   "dependencies": {
+    "@types/github-slugger": "^2.0.0",
     "dotenv": "^17.2.3",
+    "github-slugger": "^2.0.0",
     "glob": "^13.0.0",
     "gray-matter": "^4.0.3",
     "openai": "^6.16.0"
@@ -42,6 +48,7 @@
     "astro": "^5.0.0"
   },
   "devDependencies": {
+    "@astrojs/starlight": "^0.37.3",
     "@biomejs/biome": "2.3.11",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^25.0.9",

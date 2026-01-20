@@ -76,6 +76,51 @@ The integration checks for keys in this order:
 2. `OPENAI_API_KEY`
 3. `OPENROUTER_API_KEY`
 
+## Starlight Support
+
+If you are using [Starlight](https://starlight.astro.build/), you can use the companion plugin to automatically translate sidebar directory labels.
+
+First, the main integration collects and translates directory names during the build process. Then, the Starlight plugin uses this data to reconstruct the sidebar with translated labels.
+
+```javascript
+// astro.config.mjs
+import { defineConfig } from 'astro/config';
+import starlight from '@astrojs/starlight';
+import llmTranslator from 'astro-llm-translator';
+import starlightTranslator from 'astro-llm-translator/starlight'; // Import the plugin
+
+export default defineConfig({
+  integrations: [
+    llmTranslator({
+      sourceLang: 'en',
+      targetLangs: ['es', 'fr'],
+      // ... other options
+    }),
+    starlight({
+      title: 'My Docs',
+      defaultLocale: 'en',
+      locales: {
+        en: { label: 'English', lang: 'en' },
+        es: { label: 'Español', lang: 'es' },
+        fr: { label: 'Français', lang: 'fr' },
+      },
+      plugins: [
+        starlightTranslator(), // Add the plugin here
+      ],
+      sidebar: [
+        // Works with autogenerate!
+        {
+          label: 'Guides',
+          autogenerate: { directory: 'guides' },
+        },
+      ],
+    }),
+  ],
+});
+```
+
+> **Note**: The main `llmTranslator` integration must be present to generate the translation data (`src/.translator-segments.json`) that the Starlight plugin relies on.
+
 ## Directory Structure Examples
 
 ### 1. Subdirectory Mode (Default)

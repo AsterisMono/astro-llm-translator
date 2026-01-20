@@ -30,6 +30,9 @@ type TranslationState = Record<
   }
 >;
 
+// Map<Segment, Map<Lang, TranslatedSegment>>
+type SegmentState = Record<string, Record<string, string>>;
+
 export default function llmTranslator(
   options: TranslatorOptions,
 ): AstroIntegration {
@@ -75,14 +78,23 @@ export default function llmTranslator(
 
         const rootDir = process.cwd();
         const stateFilePath = path.join(rootDir, "src", ".translator.json");
+        const segmentStateFilePath = path.join(rootDir, "src", ".translator-segments.json");
 
-        // Load state
+        // Load states
         let translationState: TranslationState = {};
         try {
           const stateContent = await fs.readFile(stateFilePath, "utf-8");
           translationState = JSON.parse(stateContent);
         } catch (e) {
           // File doesn't exist or is invalid, start fresh
+        }
+
+        let segmentState: SegmentState = {};
+        try {
+          const segContent = await fs.readFile(segmentStateFilePath, "utf-8");
+          segmentState = JSON.parse(segContent);
+        } catch (e) {
+          // Fresh start
         }
 
         // Helper to save state immediately
@@ -96,6 +108,17 @@ export default function llmTranslator(
             logger.error(
               `Failed to save translation state: ${e instanceof Error ? e.message : String(e)}`,
             );
+          }
+        };
+
+        const saveSegmentState = async () => {
+          try {
+            await fs.writeFile(
+              segmentStateFilePath,
+              JSON.stringify(segmentState, null, 2)
+            );
+          } catch (e) {
+            logger.error(`Failed to save segment state: ${e}`);
           }
         };
 
@@ -122,7 +145,8 @@ export default function llmTranslator(
           logger.warn(`No source files found in ${sourceDir}`);
         }
 
-        for (const file of sourceFiles) {
+        for (const rawFile of sourceFiles) {
+          const file = rawFile.normalize('NFC');
           const sourceFilePath = path.join(sourceDir, file);
           let sourceContent = "";
 
@@ -136,24 +160,40 @@ export default function llmTranslator(
           const key = getKey(sourceContent, file);
           foundKeys.add(key);
 
+          // Path Segment Translation Logic
+          const dir = path.dirname(file);
+          if (dir !== '.' && dir !== '') {
+            const segments = dir.split(path.sep);
+            for (const segment of segments) {
+              if (!segmentState[segment]) {
+                segmentState[segment] = {};
+              }
+
+              for (const lang of targetLangs) {
+                if (!segmentState[segment][lang]) {
+                  logger.info(`Translating directory segment "${segment}" to ${lang}...`);
+                  try {
+                    const translatedSeg = await translateSegment(openai, segment, lang, model);
+                    segmentState[segment][lang] = translatedSeg;
+                    await saveSegmentState();
+                  } catch (e) {
+                    logger.warn(`Failed to translate segment ${segment}: ${e}`);
+                  }
+                }
+              }
+            }
+          }
+
           // Calculate hash
-          const currentHash = crypto
-            .createHash("sha256")
-            .update(sourceContent)
-            .digest("hex");
+          const currentHash = crypto.createHash('sha256').update(sourceContent).digest('hex');
 
           // Check for File Moves (Rename) - Only possible if Key (Slug) is preserved
-          if (
-            translationState[key] &&
-            translationState[key].relativePath !== file
-          ) {
+          if (translationState[key] && translationState[key].relativePath !== file) {
             const oldRelativePath = translationState[key].relativePath;
 
             if (translationState[key].sourceHash === currentHash) {
               // Case A: Content Match + Path Mismatch = Pure Move
-              logger.info(
-                `Detected file move for slug "${key}": ${oldRelativePath} -> ${file}. Moving translations...`,
-              );
+              logger.info(`Detected file move for slug "${key}": ${oldRelativePath} -> ${file}. Moving translations...`);
 
               for (const lang of translationState[key].completedLangs) {
                 const oldTargetDir = path.join(rootDir, contentDir, lang);
@@ -164,14 +204,10 @@ export default function llmTranslator(
 
                 try {
                   // Ensure new directory exists
-                  await fs.mkdir(path.dirname(newTargetPath), {
-                    recursive: true,
-                  });
+                  await fs.mkdir(path.dirname(newTargetPath), { recursive: true });
                   await fs.rename(oldTargetPath, newTargetPath);
                 } catch (e) {
-                  logger.warn(
-                    `Failed to move translation from ${oldRelativePath} to ${file} for ${lang}: ${e}`,
-                  );
+                  logger.warn(`Failed to move translation from ${oldRelativePath} to ${file} for ${lang}: ${e}`);
                 }
               }
 
@@ -181,23 +217,18 @@ export default function llmTranslator(
               continue; // Skip translation logic
             } else {
               // Case B: Content Mismatch + Path Mismatch = Move + Update
-              logger.info(
-                `Detected file move with content update for slug "${key}". Cleaning up old path...`,
-              );
+              // We must clean up the old file location to avoid orphans
+              logger.info(`Detected file move with content update for slug "${key}". Cleaning up old path...`);
 
               for (const lang of translationState[key].completedLangs) {
-                const oldTargetPath = path.join(
-                  rootDir,
-                  contentDir,
-                  lang,
-                  oldRelativePath,
-                );
+                const oldTargetPath = path.join(rootDir, contentDir, lang, oldRelativePath);
                 try {
                   await fs.unlink(oldTargetPath);
                 } catch (e) {
                   // Ignore
                 }
               }
+              // Proceed to normal translation flow which will write to new path
             }
           }
 
@@ -248,7 +279,7 @@ export default function llmTranslator(
                   model,
                   sourceFilePath,
                   targetFilePath,
-                  customInstructions,
+                  customInstructions
                 );
                 await fs.writeFile(targetFilePath, translatedContent);
 
@@ -303,7 +334,7 @@ function getKey(content: string, relativePath: string): string {
   try {
     const parsed = matter(content);
     if (parsed.data.slug) {
-      return parsed.data.slug;
+      return parsed.data.slug.normalize('NFC');
     }
   } catch (e) {
     // Fallback
@@ -315,12 +346,32 @@ function getKey(content: string, relativePath: string): string {
     const frontmatter = match[1];
     const slugMatch = frontmatter.match(/^\s*slug:\s*(.+)$/m);
     if (slugMatch) {
-      return slugMatch[1].trim().replace(/^['"]|['"]$/g, "");
+      return slugMatch[1].trim().replace(/^['"]|['"]$/g, "").normalize('NFC');
     }
   }
-  return relativePath;
+  return relativePath.normalize('NFC');
 }
 
+async function translateSegment(openai: OpenAI, segment: string, targetLang: string, model: string): Promise<string> {
+  const prompt = `
+Translate the following directory name/category label into ${targetLang}.
+Return ONLY the translated string. Keep it short and title-cased if appropriate for a menu label.
+Preserve any emojis or special symbols from the original text.
+Do not include quotes or extra text.
+
+Original: "${segment}"
+    `;
+
+  try {
+    const completion = await openai.chat.completions.create({
+      messages: [{ role: "user", content: prompt }],
+      model: model,
+    });
+    return completion.choices[0].message.content?.trim() || segment;
+  } catch (e) {
+    return segment;
+  }
+}
 async function translateContent(
   openai: OpenAI,
   content: string,
