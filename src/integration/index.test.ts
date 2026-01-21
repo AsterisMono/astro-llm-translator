@@ -544,4 +544,56 @@ import { comp } from './components/Comp.astro';
       expect.stringContaining("import { comp } from '../components/Comp.astro';")
     );
   });
+
+  it('should re-translate when hash matches but target file is missing', async () => {
+    const integration = llmTranslator({
+      sourceLang: 'en',
+      targetLangs: ['es'],
+      openai: { apiKey: 'test' }
+    });
+    const setupHook = integration.hooks['astro:config:setup'];
+
+    const content = "Content";
+    const hash = createHash('sha256').update(content).digest('hex');
+
+    // State says it's completed
+    const mockState = {
+      "file.md": {
+        sourceHash: hash,
+        relativePath: "file.md",
+        completedLangs: ["es"]
+      }
+    };
+
+    (fs.readFile as any).mockImplementation((path: string) => {
+      if (path.endsWith('.translator.json')) return Promise.resolve(JSON.stringify(mockState));
+      if (path.endsWith('.translator-segments.json')) return Promise.resolve("{}");
+      return Promise.resolve(content);
+    });
+
+    (glob as any).mockResolvedValue(['file.md']);
+    (fs.mkdir as any).mockResolvedValue(undefined);
+    (fs.writeFile as any).mockResolvedValue(undefined);
+
+    // CRITICAL: Mock stat/access to throw ENOENT for the target file
+    const fileMissingMock = (path: string) => {
+      if (path.includes('es/file.md')) {
+        return Promise.reject({ code: 'ENOENT' });
+      }
+      return Promise.resolve();
+    };
+    (fs.stat as any).mockImplementation(fileMissingMock);
+    (fs.access as any).mockImplementation(fileMissingMock);
+
+    // Run hook
+    // @ts-ignore
+    await setupHook({ command: 'build', logger: mockLogger });
+
+    // Expect translation to happen despite hash match
+    expect(mockCreate).toHaveBeenCalled();
+    expect(fs.writeFile).toHaveBeenCalledWith(
+      expect.stringContaining('es/file.md'),
+      expect.anything()
+    );
+  });
 });

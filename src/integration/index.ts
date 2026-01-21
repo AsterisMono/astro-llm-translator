@@ -258,8 +258,20 @@ export default function llmTranslator(
             const targetFilePath = path.join(targetDir, file);
 
             // Check if already translated
-            const isCompleted =
+            let isCompleted =
               translationState[key].completedLangs.includes(lang);
+
+            // Double check if file actually exists
+            if (isCompleted) {
+              try {
+                await fs.access(targetFilePath);
+              } catch {
+                isCompleted = false;
+                logger.warn(
+                  `Translation state says ${lang}/${file} is complete, but file is missing. Re-translating...`,
+                );
+              }
+            }
 
             if (!isCompleted) {
               logger.info(`Translating ${file} to ${lang}...`);
