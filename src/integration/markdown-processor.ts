@@ -1,4 +1,4 @@
-import path from "node:path";
+import { rebaseRelativePath } from "./utils";
 
 type Processor = (
   content: string,
@@ -26,21 +26,8 @@ const adjustImagePaths: Processor = (
       return match;
     }
 
-    try {
-      const sourceDir = path.dirname(sourceFilePath);
-      const absImgPath = path.resolve(sourceDir, url);
-
-      const targetDir = path.dirname(targetFilePath);
-      let newRelPath = path.relative(targetDir, absImgPath);
-
-      if (!newRelPath.startsWith(".")) {
-        newRelPath = `./${newRelPath}`;
-      }
-
-      return `![${alt}](${newRelPath})`;
-    } catch (_e) {
-      return match;
-    }
+    const newRelPath = rebaseRelativePath(sourceFilePath, targetFilePath, url);
+    return `![${alt}](${newRelPath})`;
   });
 };
 
@@ -59,21 +46,8 @@ const adjustImportPaths: Processor = (
     /(^import\s+(?:(?:[\w*\s{},]*)\s+from\s+)?['"])(\.[^'"]+)(['"])/gm;
 
   return content.replace(regex, (match, prefix, url, suffix) => {
-    try {
-      const sourceDir = path.dirname(sourceFilePath);
-      const absPath = path.resolve(sourceDir, url);
-
-      const targetDir = path.dirname(targetFilePath);
-      let newRelPath = path.relative(targetDir, absPath);
-
-      if (!newRelPath.startsWith(".")) {
-        newRelPath = `./${newRelPath}`;
-      }
-
-      return `${prefix}${newRelPath}${suffix}`;
-    } catch (_e) {
-      return match;
-    }
+    const newRelPath = rebaseRelativePath(sourceFilePath, targetFilePath, url);
+    return `${prefix}${newRelPath}${suffix}`;
   });
 };
 

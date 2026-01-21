@@ -1,8 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import llmTranslator from "./index";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { glob } from "glob";
-import { createHash } from "node:crypto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import llmTranslator from "./index";
 
 // Mock dependencies
 vi.mock("node:fs/promises");
@@ -10,15 +10,15 @@ vi.mock("glob");
 
 // Mock OpenAI locally to control it
 const mockCreate = vi.fn();
-vi.mock('openai', () => {
+vi.mock("openai", () => {
   return {
     default: class OpenAI {
       chat = {
         completions: {
-          create: mockCreate
-        }
-      }
-    }
+          create: mockCreate,
+        },
+      };
+    },
   };
 });
 
@@ -34,7 +34,11 @@ describe("astro-llm-translator integration", () => {
     vi.resetAllMocks();
     // Default mock implementation
     mockCreate.mockResolvedValue({
-      choices: [{ message: { content: 'Mocked translation' } }]
+      choices: [
+        {
+          message: { content: JSON.stringify({ body: "Mocked translation" }) },
+        },
+      ],
     });
   });
 
@@ -45,7 +49,7 @@ describe("astro-llm-translator integration", () => {
     });
     const setupHook = integration.hooks["astro:config:setup"];
 
-    // @ts-ignore - calling hook manually
+    // @ts-expect-error - calling hook manually
     await setupHook({ command: "preview", logger: mockLogger });
 
     expect(mockLogger.info).not.toHaveBeenCalled();
@@ -69,8 +73,10 @@ describe("astro-llm-translator integration", () => {
     };
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.translator.json')) return Promise.resolve(JSON.stringify(mockState));
-      if (path.endsWith('.translator-segments.json')) return Promise.resolve("{}");
+      if (path.endsWith(".translator.json"))
+        return Promise.resolve(JSON.stringify(mockState));
+      if (path.endsWith(".translator-segments.json"))
+        return Promise.resolve("{}");
       return Promise.resolve("");
     });
 
@@ -80,7 +86,7 @@ describe("astro-llm-translator integration", () => {
     (fs.writeFile as any).mockResolvedValue(undefined);
 
     // Run hook
-    // @ts-ignore
+    // @ts-expect-error
     await setupHook({ command: "build", logger: mockLogger });
 
     expect(mockLogger.info).toHaveBeenCalledWith(
@@ -101,7 +107,7 @@ describe("astro-llm-translator integration", () => {
     const setupHook = integration.hooks["astro:config:setup"];
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.json')) return Promise.resolve("{}");
+      if (path.endsWith(".json")) return Promise.resolve("{}");
       return Promise.resolve("content");
     });
 
@@ -111,7 +117,7 @@ describe("astro-llm-translator integration", () => {
     (fs.writeFile as any).mockResolvedValue(undefined);
 
     // Run hook
-    // @ts-ignore
+    // @ts-expect-error
     await setupHook({ command: "build", logger: mockLogger });
 
     expect(glob).toHaveBeenCalledWith(
@@ -123,16 +129,16 @@ describe("astro-llm-translator integration", () => {
     );
   });
 
-  it('should handle special characters (like colons) in frontmatter safe for YAML', async () => {
+  it("should handle special characters (like colons) in frontmatter safe for YAML", async () => {
     const integration = llmTranslator({
-      sourceLang: 'en',
-      targetLangs: ['es'],
-      openai: { apiKey: 'test-key' }
+      sourceLang: "en",
+      targetLangs: ["es"],
+      openai: { apiKey: "test-key" },
     });
-    const setupHook = integration.hooks['astro:config:setup'];
+    const setupHook = integration.hooks["astro:config:setup"];
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.json')) return Promise.resolve("{}");
+      if (path.endsWith(".json")) return Promise.resolve("{}");
       return Promise.resolve(`---
 title: "Original"
 ---
@@ -140,42 +146,46 @@ title: "Original"
     });
 
     (fs.stat as any).mockResolvedValue({ mtimeMs: 2000 });
-    (glob as any).mockResolvedValue(['special.md']);
+    (glob as any).mockResolvedValue(["special.md"]);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
 
     mockCreate.mockResolvedValue({
-      choices: [{
-        message: {
-          content: JSON.stringify({
-            title: "Spanish: Title with colon",
-            body: "# Translated Body"
-          })
-        }
-      }]
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              title: "Spanish: Title with colon",
+              body: "# Translated Body",
+            }),
+          },
+        },
+      ],
     });
 
     // Run hook
-    // @ts-ignore
-    await setupHook({ command: 'build', logger: mockLogger });
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
 
-    const expectedContentMatcher = expect.stringMatching(/title: ['"]Spanish: Title with colon['"]/);
+    const expectedContentMatcher = expect.stringMatching(
+      /title: ['"]Spanish: Title with colon['"]/,
+    );
     expect(fs.writeFile).toHaveBeenCalledWith(
-      expect.stringContaining('es/special.md'),
-      expectedContentMatcher
+      expect.stringContaining("es/special.md"),
+      expectedContentMatcher,
     );
   });
 
-  it('should prefix slug with target language', async () => {
+  it("should prefix slug with target language", async () => {
     const integration = llmTranslator({
-      sourceLang: 'en',
-      targetLangs: ['fr'],
-      openai: { apiKey: 'test' }
+      sourceLang: "en",
+      targetLangs: ["fr"],
+      openai: { apiKey: "test" },
     });
-    const setupHook = integration.hooks['astro:config:setup'];
+    const setupHook = integration.hooks["astro:config:setup"];
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.json')) return Promise.resolve("{}");
+      if (path.endsWith(".json")) return Promise.resolve("{}");
       return Promise.resolve(`---
 title: "Slug Test"
 slug: example-slug
@@ -183,326 +193,350 @@ slug: example-slug
 # Body`);
     });
 
-    (glob as any).mockResolvedValue(['slug-test.md']);
+    (glob as any).mockResolvedValue(["slug-test.md"]);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
 
     mockCreate.mockResolvedValue({
-      choices: [{
-        message: {
-          content: JSON.stringify({
-            title: "French Title",
-            body: "# French Body"
-          })
-        }
-      }]
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              title: "French Title",
+              body: "# French Body",
+            }),
+          },
+        },
+      ],
     });
 
     // Run hook
-    // @ts-ignore
-    await setupHook({ command: 'build', logger: mockLogger });
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
 
-    const expectedContentMatcher = expect.stringMatching(/slug: fr\/example-slug/);
+    const expectedContentMatcher = expect.stringMatching(
+      /slug: fr\/example-slug/,
+    );
     expect(fs.writeFile).toHaveBeenCalledWith(
-      expect.stringContaining('fr/slug-test.md'),
-      expectedContentMatcher
+      expect.stringContaining("fr/slug-test.md"),
+      expectedContentMatcher,
     );
   });
 
-  it('should skip translation when hash matches (content unchanged)', async () => {
+  it("should skip translation when hash matches (content unchanged)", async () => {
     const integration = llmTranslator({
-      sourceLang: 'en',
-      targetLangs: ['es'],
-      openai: { apiKey: 'test' }
+      sourceLang: "en",
+      targetLangs: ["es"],
+      openai: { apiKey: "test" },
     });
-    const setupHook = integration.hooks['astro:config:setup'];
+    const setupHook = integration.hooks["astro:config:setup"];
 
     const content = "Unchanged Content";
-    const hash = createHash('sha256').update(content).digest('hex');
+    const hash = createHash("sha256").update(content).digest("hex");
 
     const mockState = {
       "unchanged.md": {
         sourceHash: hash,
         relativePath: "unchanged.md",
-        completedLangs: ["es"]
-      }
+        completedLangs: ["es"],
+      },
     };
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.translator.json')) return Promise.resolve(JSON.stringify(mockState));
-      if (path.endsWith('.translator-segments.json')) return Promise.resolve("{}");
+      if (path.endsWith(".translator.json"))
+        return Promise.resolve(JSON.stringify(mockState));
+      if (path.endsWith(".translator-segments.json"))
+        return Promise.resolve("{}");
       return Promise.resolve(content);
     });
 
-    (glob as any).mockResolvedValue(['unchanged.md']);
+    (glob as any).mockResolvedValue(["unchanged.md"]);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
 
     // Run hook
-    // @ts-ignore
-    await setupHook({ command: 'build', logger: mockLogger });
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
 
     expect(mockCreate).not.toHaveBeenCalled();
-    expect(mockLogger.info).toHaveBeenCalledWith(expect.stringContaining('Skipping unchanged.md (es) - up to date'));
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      expect.stringContaining("Skipping unchanged.md (es) - up to date"),
+    );
   });
 
-  it('should translate when hash mismatch (content changed)', async () => {
+  it("should translate when hash mismatch (content changed)", async () => {
     const integration = llmTranslator({
-      sourceLang: 'en',
-      targetLangs: ['es'],
-      openai: { apiKey: 'test' }
+      sourceLang: "en",
+      targetLangs: ["es"],
+      openai: { apiKey: "test" },
     });
-    const setupHook = integration.hooks['astro:config:setup'];
+    const setupHook = integration.hooks["astro:config:setup"];
 
     const content = "New Content";
     const mockState = {
       "changed.md": {
         sourceHash: "old-hash-value",
         relativePath: "changed.md",
-        completedLangs: ["es"]
-      }
+        completedLangs: ["es"],
+      },
     };
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.translator.json')) return Promise.resolve(JSON.stringify(mockState));
-      if (path.endsWith('.translator-segments.json')) return Promise.resolve("{}");
+      if (path.endsWith(".translator.json"))
+        return Promise.resolve(JSON.stringify(mockState));
+      if (path.endsWith(".translator-segments.json"))
+        return Promise.resolve("{}");
       return Promise.resolve(content);
     });
 
-    (glob as any).mockResolvedValue(['changed.md']);
+    (glob as any).mockResolvedValue(["changed.md"]);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
 
     mockCreate.mockResolvedValue({
-      choices: [{
-        message: {
-          content: JSON.stringify({
-            body: "Translated New Content"
-          })
-        }
-      }]
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              body: "Translated New Content",
+            }),
+          },
+        },
+      ],
     });
 
     // Run hook
-    // @ts-ignore
-    await setupHook({ command: 'build', logger: mockLogger });
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
 
     expect(mockCreate).toHaveBeenCalled();
     expect(fs.writeFile).toHaveBeenCalledWith(
-      expect.stringContaining('es/changed.md'),
-      expect.stringContaining('Translated New Content')
+      expect.stringContaining("es/changed.md"),
+      expect.stringContaining("Translated New Content"),
     );
   });
 
-  it('should include custom instructions in prompt', async () => {
+  it("should include custom instructions in prompt", async () => {
     const integration = llmTranslator({
-      sourceLang: 'en',
-      targetLangs: ['es'],
-      customInstructions: 'Translate in a pirate style.',
-      openai: { apiKey: 'test' }
+      sourceLang: "en",
+      targetLangs: ["es"],
+      customInstructions: "Translate in a pirate style.",
+      openai: { apiKey: "test" },
     });
-    const setupHook = integration.hooks['astro:config:setup'];
+    const setupHook = integration.hooks["astro:config:setup"];
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.json')) return Promise.resolve("{}");
+      if (path.endsWith(".json")) return Promise.resolve("{}");
       return Promise.resolve("Some content");
     });
 
-    (glob as any).mockResolvedValue(['pirate.md']);
+    (glob as any).mockResolvedValue(["pirate.md"]);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
 
     mockCreate.mockResolvedValue({
-      choices: [{
-        message: {
-          content: JSON.stringify({ body: "Pirate Content" })
-        }
-      }]
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({ body: "Pirate Content" }),
+          },
+        },
+      ],
     });
 
     // Run hook
-    // @ts-ignore
-    await setupHook({ command: 'build', logger: mockLogger });
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
 
     expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         messages: expect.arrayContaining([
           expect.objectContaining({
-            role: 'user',
-            content: expect.stringContaining('Translate in a pirate style.')
-          })
-        ])
-      })
+            role: "user",
+            content: expect.stringContaining("Translate in a pirate style."),
+          }),
+        ]),
+      }),
     );
   });
 
-  it('should adjust relative image paths correctly when nesting changes', async () => {
+  it("should adjust relative image paths correctly when nesting changes", async () => {
     const integration = llmTranslator({
-      sourceLang: 'root',
-      targetLangs: ['es'],
-      openai: { apiKey: 'test' }
+      sourceLang: "root",
+      targetLangs: ["es"],
+      openai: { apiKey: "test" },
     });
-    const setupHook = integration.hooks['astro:config:setup'];
+    const setupHook = integration.hooks["astro:config:setup"];
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.json')) return Promise.resolve("{}");
+      if (path.endsWith(".json")) return Promise.resolve("{}");
       return Promise.resolve(`---
 title: "Img"
 ---
 ![Alt](./assets/image.png)`);
     });
 
-    (glob as any).mockResolvedValue(['index.md']);
+    (glob as any).mockResolvedValue(["index.md"]);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
 
     mockCreate.mockResolvedValue({
-      choices: [{
-        message: {
-          content: JSON.stringify({
-            body: "![Alt](./assets/image.png)"
-          })
-        }
-      }]
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              body: "![Alt](./assets/image.png)",
+            }),
+          },
+        },
+      ],
     });
 
     // Run hook
-    // @ts-ignore
-    await setupHook({ command: 'build', logger: mockLogger });
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
 
     expect(fs.writeFile).toHaveBeenCalledWith(
-      expect.stringContaining('es/index.md'),
-      expect.stringContaining('![Alt](../assets/image.png)')
+      expect.stringContaining("es/index.md"),
+      expect.stringContaining("![Alt](../assets/image.png)"),
     );
   });
 
-  it('should NOT adjust absolute paths or URLs', async () => {
+  it("should NOT adjust absolute paths or URLs", async () => {
     const integration = llmTranslator({
-      sourceLang: 'en',
-      targetLangs: ['es'],
-      openai: { apiKey: 'test' }
+      sourceLang: "en",
+      targetLangs: ["es"],
+      openai: { apiKey: "test" },
     });
-    const setupHook = integration.hooks['astro:config:setup'];
+    const setupHook = integration.hooks["astro:config:setup"];
 
-    const content = '![Abs](/abs.png) and ![Url](https://example.com/img.png)';
+    const content = "![Abs](/abs.png) and ![Url](https://example.com/img.png)";
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.json')) return Promise.resolve("{}");
+      if (path.endsWith(".json")) return Promise.resolve("{}");
       return Promise.resolve(content);
     });
 
-    (glob as any).mockResolvedValue(['index.md']);
+    (glob as any).mockResolvedValue(["index.md"]);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
 
     mockCreate.mockResolvedValue({
-      choices: [{
-        message: {
-          content: JSON.stringify({ body: content })
-        }
-      }]
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({ body: content }),
+          },
+        },
+      ],
     });
 
     // Run hook
-    // @ts-ignore
-    await setupHook({ command: 'build', logger: mockLogger });
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
 
     expect(fs.writeFile).toHaveBeenCalledWith(
-      expect.stringContaining('es/index.md'),
-      expect.stringContaining('![Abs](/abs.png)')
+      expect.stringContaining("es/index.md"),
+      expect.stringContaining("![Abs](/abs.png)"),
     );
     expect(fs.writeFile).toHaveBeenCalledWith(
-      expect.stringContaining('es/index.md'),
-      expect.stringContaining('![Url](https://example.com/img.png)')
+      expect.stringContaining("es/index.md"),
+      expect.stringContaining("![Url](https://example.com/img.png)"),
     );
   });
 
-  it('should maintain correct relative paths when hierarchy depth is preserved', async () => {
+  it("should maintain correct relative paths when hierarchy depth is preserved", async () => {
     const integration = llmTranslator({
-      sourceLang: 'en',
-      targetLangs: ['es'],
-      contentDir: 'src/content/docs',
-      openai: { apiKey: 'test' }
+      sourceLang: "en",
+      targetLangs: ["es"],
+      contentDir: "src/content/docs",
+      openai: { apiKey: "test" },
     });
-    const setupHook = integration.hooks['astro:config:setup'];
+    const setupHook = integration.hooks["astro:config:setup"];
 
-    const content = '![Rel](../../assets/img.png)';
+    const content = "![Rel](../../assets/img.png)";
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.json')) return Promise.resolve("{}");
+      if (path.endsWith(".json")) return Promise.resolve("{}");
       return Promise.resolve(content);
     });
 
-    (glob as any).mockResolvedValue(['nested/page.md']);
+    (glob as any).mockResolvedValue(["nested/page.md"]);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
 
     mockCreate.mockResolvedValue({
-      choices: [{
-        message: {
-          content: JSON.stringify({ body: content })
-        }
-      }]
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({ body: content }),
+          },
+        },
+      ],
     });
 
     // Run hook
-    // @ts-ignore
-    await setupHook({ command: 'build', logger: mockLogger });
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
 
     expect(fs.writeFile).toHaveBeenCalledWith(
-      expect.stringContaining('es/nested/page.md'),
-      expect.stringContaining('![Rel](../../assets/img.png)')
+      expect.stringContaining("es/nested/page.md"),
+      expect.stringContaining("![Rel](../../assets/img.png)"),
     );
   });
 
-  it('should handle file moves (rename) correctly by moving translations when hash matches', async () => {
+  it("should handle file moves (rename) correctly by moving translations when hash matches", async () => {
     const integration = llmTranslator({
-      sourceLang: 'en',
-      targetLangs: ['es'],
-      openai: { apiKey: 'test' }
+      sourceLang: "en",
+      targetLangs: ["es"],
+      openai: { apiKey: "test" },
     });
-    const setupHook = integration.hooks['astro:config:setup'];
+    const setupHook = integration.hooks["astro:config:setup"];
 
-    const content = '---\nslug: moved-slug\n---\nContent';
-    const hash = createHash('sha256').update(content).digest('hex');
+    const content = "---\nslug: moved-slug\n---\nContent";
+    const hash = createHash("sha256").update(content).digest("hex");
 
     const mockState = {
       "moved-slug": {
         sourceHash: hash,
         relativePath: "old.md",
-        completedLangs: ["es"]
-      }
+        completedLangs: ["es"],
+      },
     };
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.translator.json')) return Promise.resolve(JSON.stringify(mockState));
-      if (path.endsWith('.translator-segments.json')) return Promise.resolve(JSON.stringify({ "folder": { "es": "Carpeta" } }));
+      if (path.endsWith(".translator.json"))
+        return Promise.resolve(JSON.stringify(mockState));
+      if (path.endsWith(".translator-segments.json"))
+        return Promise.resolve(JSON.stringify({ folder: { es: "Carpeta" } }));
       return Promise.resolve(content);
     });
-    (glob as any).mockResolvedValue(['folder/new.md']);
+    (glob as any).mockResolvedValue(["folder/new.md"]);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
     (fs.rename as any).mockResolvedValue(undefined);
 
     // Run hook
-    // @ts-ignore
-    await setupHook({ command: 'build', logger: mockLogger });
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
 
     expect(mockCreate).not.toHaveBeenCalled();
     expect(fs.rename).toHaveBeenCalledWith(
-      expect.stringContaining('es/old.md'),
-      expect.stringContaining('es/folder/new.md')
+      expect.stringContaining("es/old.md"),
+      expect.stringContaining("es/folder/new.md"),
     );
-    expect(mockLogger.info).toHaveBeenCalledWith(expect.stringContaining('Detected file move'));
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      expect.stringContaining("Detected file move"),
+    );
   });
 
-  it('should adjust relative import paths in MDX', async () => {
+  it("should adjust relative import paths in MDX", async () => {
     const integration = llmTranslator({
-      sourceLang: 'root',
-      targetLangs: ['es'],
-      openai: { apiKey: 'test' }
+      sourceLang: "root",
+      targetLangs: ["es"],
+      openai: { apiKey: "test" },
     });
-    const setupHook = integration.hooks['astro:config:setup'];
+    const setupHook = integration.hooks["astro:config:setup"];
 
     const content = `---
 title: MDX
@@ -513,72 +547,78 @@ import { comp } from './components/Comp.astro';
 # Body`;
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.json')) return Promise.resolve("{}");
+      if (path.endsWith(".json")) return Promise.resolve("{}");
       return Promise.resolve(content);
     });
 
-    (glob as any).mockResolvedValue(['page.mdx']);
+    (glob as any).mockResolvedValue(["page.mdx"]);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
 
     mockCreate.mockResolvedValue({
-      choices: [{
-        message: {
-          content: JSON.stringify({
-            body: `import data from '../data.json';\nimport { comp } from './components/Comp.astro';\n\n# Body`
-          })
-        }
-      }]
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              body: `import data from '../data.json';\nimport { comp } from './components/Comp.astro';\n\n# Body`,
+            }),
+          },
+        },
+      ],
     });
 
     // Run hook
-    // @ts-ignore
-    await setupHook({ command: 'build', logger: mockLogger });
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
 
     expect(fs.writeFile).toHaveBeenCalledWith(
-      expect.stringContaining('es/page.mdx'),
-      expect.stringContaining("import data from '../../data.json';")
+      expect.stringContaining("es/page.mdx"),
+      expect.stringContaining("import data from '../../data.json';"),
     );
     expect(fs.writeFile).toHaveBeenCalledWith(
-      expect.stringContaining('es/page.mdx'),
-      expect.stringContaining("import { comp } from '../components/Comp.astro';")
+      expect.stringContaining("es/page.mdx"),
+      expect.stringContaining(
+        "import { comp } from '../components/Comp.astro';",
+      ),
     );
   });
 
-  it('should re-translate when hash matches but target file is missing', async () => {
+  it("should re-translate when hash matches but target file is missing", async () => {
     const integration = llmTranslator({
-      sourceLang: 'en',
-      targetLangs: ['es'],
-      openai: { apiKey: 'test' }
+      sourceLang: "en",
+      targetLangs: ["es"],
+      openai: { apiKey: "test" },
     });
-    const setupHook = integration.hooks['astro:config:setup'];
+    const setupHook = integration.hooks["astro:config:setup"];
 
     const content = "Content";
-    const hash = createHash('sha256').update(content).digest('hex');
+    const hash = createHash("sha256").update(content).digest("hex");
 
     // State says it's completed
     const mockState = {
       "file.md": {
         sourceHash: hash,
         relativePath: "file.md",
-        completedLangs: ["es"]
-      }
+        completedLangs: ["es"],
+      },
     };
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.translator.json')) return Promise.resolve(JSON.stringify(mockState));
-      if (path.endsWith('.translator-segments.json')) return Promise.resolve("{}");
+      if (path.endsWith(".translator.json"))
+        return Promise.resolve(JSON.stringify(mockState));
+      if (path.endsWith(".translator-segments.json"))
+        return Promise.resolve("{}");
       return Promise.resolve(content);
     });
 
-    (glob as any).mockResolvedValue(['file.md']);
+    (glob as any).mockResolvedValue(["file.md"]);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
 
     // CRITICAL: Mock stat/access to throw ENOENT for the target file
     const fileMissingMock = (path: string) => {
-      if (path.includes('es/file.md')) {
-        return Promise.reject({ code: 'ENOENT' });
+      if (path.includes("es/file.md")) {
+        return Promise.reject({ code: "ENOENT" });
       }
       return Promise.resolve();
     };
@@ -586,60 +626,62 @@ import { comp } from './components/Comp.astro';
     (fs.access as any).mockImplementation(fileMissingMock);
 
     // Run hook
-    // @ts-ignore
-    await setupHook({ command: 'build', logger: mockLogger });
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
 
     // Expect translation to happen despite hash match
     expect(mockCreate).toHaveBeenCalled();
     expect(fs.writeFile).toHaveBeenCalledWith(
-      expect.stringContaining('es/file.md'),
-      expect.anything()
+      expect.stringContaining("es/file.md"),
+      expect.anything(),
     );
   });
 
-  it('should include dictionary in prompt', async () => {
+  it("should include dictionary in prompt", async () => {
     const integration = llmTranslator({
-      sourceLang: 'en',
-      targetLangs: ['es'],
+      sourceLang: "en",
+      targetLangs: ["es"],
       dictionary: {
-        'Astro': 'AstroFramework',
-        'Component': 'Componente'
+        Astro: "AstroFramework",
+        Component: "Componente",
       },
-      openai: { apiKey: 'test' }
+      openai: { apiKey: "test" },
     });
-    const setupHook = integration.hooks['astro:config:setup'];
+    const setupHook = integration.hooks["astro:config:setup"];
 
     (fs.readFile as any).mockImplementation((path: string) => {
-      if (path.endsWith('.json')) return Promise.resolve("{}");
+      if (path.endsWith(".json")) return Promise.resolve("{}");
       return Promise.resolve("Content with Astro and Component");
     });
 
-    (glob as any).mockResolvedValue(['dict.md']);
+    (glob as any).mockResolvedValue(["dict.md"]);
     (fs.mkdir as any).mockResolvedValue(undefined);
     (fs.writeFile as any).mockResolvedValue(undefined);
     (fs.stat as any).mockResolvedValue({ mtimeMs: 2000 });
 
     mockCreate.mockResolvedValue({
-      choices: [{
-        message: {
-          content: JSON.stringify({ body: "Translated content" })
-        }
-      }]
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({ body: "Translated content" }),
+          },
+        },
+      ],
     });
 
     // Run hook
-    // @ts-ignore
-    await setupHook({ command: 'build', logger: mockLogger });
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
 
     expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         messages: expect.arrayContaining([
           expect.objectContaining({
-            role: 'user',
-            content: expect.stringContaining('- "Astro": "AstroFramework"')
-          })
-        ])
-      })
+            role: "user",
+            content: expect.stringContaining('- "Astro": "AstroFramework"'),
+          }),
+        ]),
+      }),
     );
   });
 });
