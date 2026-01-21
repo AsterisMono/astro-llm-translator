@@ -42,7 +42,8 @@
     "github-slugger": "^2.0.0",
     "glob": "^13.0.0",
     "gray-matter": "^4.0.3",
-    "openai": "^6.16.0"
+    "openai": "^6.16.0",
+    "zod": "3"
   },
   "peerDependencies": {
     "astro": "^5.0.0"

@@ -11,6 +11,7 @@
         "glob": "^13.0.0",
         "gray-matter": "^4.0.3",
         "openai": "^6.16.0",
+        "zod": "3",
       },
       "devDependencies": {
         "@astrojs/starlight": "^0.37.3",

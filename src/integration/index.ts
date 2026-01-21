@@ -6,12 +6,13 @@ import "dotenv/config";
 
 import { StateManager } from "./state-manager";
 import { Translator } from "./translator";
-import type { TranslatorOptions } from "./types";
+import { type TranslatorOptions, TranslatorOptionsSchema } from "./types";
 import { computeHash, getKey } from "./utils";
 
 export default function llmTranslator(
-  options: TranslatorOptions,
+  inputOptions: TranslatorOptions,
 ): AstroIntegration {
+  const options = TranslatorOptionsSchema.parse(inputOptions);
   const { sourceLang, targetLangs, contentDir = "src/content/docs" } = options;
 
   return {
