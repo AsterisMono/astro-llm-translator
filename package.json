@@ -1,7 +1,7 @@
 {
   "name": "astro-llm-translator",
   "type": "module",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Astro integration to automatically translate content using LLMs.",
   "keywords": [
     "astro",
@@ -26,7 +26,9 @@
   "main": "./dist/integration/index.js",
   "types": "./dist/integration/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "dev": "astro dev",
@@ -34,26 +36,29 @@
     "build:lib": "tsup src/integration/index.ts src/starlight/index.ts --format esm --dts --clean",
     "preview": "astro preview",
     "astro": "astro",
-    "test": "vitest run"
+    "test": "vitest run",
+    "format": "biome format --write .",
+    "lint": "biome check ."
   },
   "dependencies": {
-    "@types/github-slugger": "^2.0.0",
     "dotenv": "^17.2.3",
     "github-slugger": "^2.0.0",
     "glob": "^13.0.0",
     "gray-matter": "^4.0.3",
-    "openai": "^6.16.0",
     "zod": "3"
   },
   "peerDependencies": {
-    "astro": "^5.0.0"
+    "astro": "^5.0.0",
+    "openai": "^4.0.0 || ^5.0.0 || ^6.0.0"
   },
   "devDependencies": {
     "@astrojs/starlight": "^0.37.3",
     "@biomejs/biome": "2.3.11",
+    "@types/github-slugger": "^2.0.0",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^25.0.9",
     "astro": "^5.16.11",
+    "openai": "^6.16.0",
     "tsup": "^8.5.1",
     "vitest": "^4.0.17"
   }

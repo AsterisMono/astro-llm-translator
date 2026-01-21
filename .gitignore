@@ -25,6 +25,7 @@ pnpm-debug.log*
 
 # LLM Translator state (local mtimes are not portable)
 src/.translator.json
+src/.translator-segments.json
 
 # Test coverage
 coverage/
