@@ -38,7 +38,8 @@
     "astro": "astro",
     "test": "vitest run",
     "format": "biome format --write .",
-    "lint": "biome check ."
+    "lint": "biome check .",
+    "release": "release-it"
   },
   "dependencies": {
     "dotenv": "^17.2.3",
@@ -59,6 +60,7 @@
     "@types/node": "^25.0.9",
     "astro": "^5.16.11",
     "openai": "^6.16.0",
+    "release-it": "^19.2.4",
     "tsup": "^8.5.1",
     "vitest": "^4.0.17"
   }
