@@ -47,6 +47,8 @@ export default defineConfig({
 | `sourceLang` | `string` | **Required** | The language code of your source content (e.g., `'en'`). Set to `'root'` if your source files are directly inside `contentDir`. |
 | `targetLangs` | `string[]` | **Required** | Array of language codes to translate into (e.g., `['es', 'fr']`). |
 | `contentDir` | `string` | `'src/content/docs'` | Directory relative to project root containing your content. |
+| `customInstructions` | `string` | `undefined` | Additional instructions to guide the translator (e.g. "Use a friendly tone"). |
+| `dictionary` | `Record<string, string>` | `{}` | Key-value pairs of terms to force translation for (e.g. `{'Astro': 'AstroFramework'}`). |
 | `openai` | `object` | `{}` | Optional configuration for the LLM client. |
 
 ### OpenAI Options (`openai`)

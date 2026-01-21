@@ -596,4 +596,50 @@ import { comp } from './components/Comp.astro';
       expect.anything()
     );
   });
+
+  it('should include dictionary in prompt', async () => {
+    const integration = llmTranslator({
+      sourceLang: 'en',
+      targetLangs: ['es'],
+      dictionary: {
+        'Astro': 'AstroFramework',
+        'Component': 'Componente'
+      },
+      openai: { apiKey: 'test' }
+    });
+    const setupHook = integration.hooks['astro:config:setup'];
+
+    (fs.readFile as any).mockImplementation((path: string) => {
+      if (path.endsWith('.json')) return Promise.resolve("{}");
+      return Promise.resolve("Content with Astro and Component");
+    });
+
+    (glob as any).mockResolvedValue(['dict.md']);
+    (fs.mkdir as any).mockResolvedValue(undefined);
+    (fs.writeFile as any).mockResolvedValue(undefined);
+    (fs.stat as any).mockResolvedValue({ mtimeMs: 2000 });
+
+    mockCreate.mockResolvedValue({
+      choices: [{
+        message: {
+          content: JSON.stringify({ body: "Translated content" })
+        }
+      }]
+    });
+
+    // Run hook
+    // @ts-ignore
+    await setupHook({ command: 'build', logger: mockLogger });
+
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messages: expect.arrayContaining([
+          expect.objectContaining({
+            role: 'user',
+            content: expect.stringContaining('- "Astro": "AstroFramework"')
+          })
+        ])
+      })
+    );
+  });
 });

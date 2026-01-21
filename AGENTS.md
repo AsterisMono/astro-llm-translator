@@ -36,6 +36,10 @@ This document summarizes the development journey and architectural decisions of 
     - Relative path adjustments for images and MDX imports.
     - Deletion and move synchronization.
 
+### Phase 6: Advanced Configuration & Reliability
+- **Dictionary Support**: Added `dictionary` option to allow users to force specific translations for proprietary terms.
+- **Missing File Recovery**: Implemented a check to force re-translation if a file is marked as "completed" in the state but is physically missing from the disk.
+
 ## Architectural Decisions
 
 | Decision | Reason |
