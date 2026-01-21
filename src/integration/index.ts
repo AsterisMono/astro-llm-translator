@@ -165,7 +165,7 @@ export default function llmTranslator(
                 );
                 try {
                   await fs.unlink(oldTargetPath);
-                } catch { }
+                } catch {}
               }
               // Proceed to normal translation flow
             }
@@ -184,7 +184,8 @@ export default function llmTranslator(
 
             // Check completion & existence
             let isCompleted = stateManager
-              .getEntry(key)?.completedLangs.includes(lang);
+              .getEntry(key)
+              ?.completedLangs.includes(lang);
             if (isCompleted) {
               try {
                 await fs.access(targetFilePath);
@@ -247,7 +248,7 @@ export default function llmTranslator(
               try {
                 await fs.unlink(targetPath);
                 logger.info(`Deleted orphan translation: ${targetPath}`);
-              } catch { }
+              } catch {}
             }
             stateManager.removeEntry(key);
             await stateManager.saveTranslationState();

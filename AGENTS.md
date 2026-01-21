@@ -40,6 +40,15 @@ This document summarizes the development journey and architectural decisions of 
 - **Dictionary Support**: Added `dictionary` option to allow users to force specific translations for proprietary terms.
 - **Missing File Recovery**: Implemented a check to force re-translation if a file is marked as "completed" in the state but is physically missing from the disk.
 
+### Phase 7: Refactoring & Modularization
+- **Modular Architecture**: Split the monolithic `src/integration/index.ts` into specialized modules:
+    - `Translator`: Encapsulates LLM interaction and prompt construction.
+    - `StateManager`: Handles persistence of translation and segment states.
+    - `utils`: Shared logic for hashing and path rebasing.
+    - `types`: Centralized type definitions.
+- **Code Simplification**: Refactored `markdown-processor.ts` to reuse shared utilities, reducing redundancy.
+- **Test Resilience**: Updated test suite mocks to align with the new modular structure and strict JSON validation.
+
 ## Architectural Decisions
 
 | Decision | Reason |
