@@ -88,6 +88,9 @@ OPENAI_API_KEY=sk-...
 OPENROUTER_API_KEY=sk-or-...
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 OPENAI_MODEL=anthropic/claude-3-haiku
+
+# Skip translation processing (e.g. in CI/Pages build)
+ASTRO_LLM_SKIP_TRANSLATE=true
 ```
 
 The integration checks for keys in this order:

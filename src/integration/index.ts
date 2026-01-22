@@ -27,6 +27,11 @@ export default function llmTranslator(
         // Only run during build or dev startup
         if (command !== "build" && command !== "dev") return;
 
+        if (process.env.ASTRO_LLM_SKIP_TRANSLATE) {
+          logger.info("ASTRO_LLM_SKIP_TRANSLATE is set, skipping translation.");
+          return;
+        }
+
         logger.info("Starting LLM Translation...");
 
         let translator: Translator;

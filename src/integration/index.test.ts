@@ -787,4 +787,27 @@ import { comp } from './components/Comp.astro';
       expect.stringContaining("Updated banner for file.md (es)"),
     );
   });
+
+  it("should skip translation when ASTRO_LLM_SKIP_TRANSLATE is set", async () => {
+    process.env.ASTRO_LLM_SKIP_TRANSLATE = "true";
+    const integration = llmTranslator({
+      sourceLang: "en",
+      targetLangs: ["es"],
+      openai: { apiKey: "test" },
+    });
+    const setupHook = integration.hooks["astro:config:setup"];
+
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
+
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "ASTRO_LLM_SKIP_TRANSLATE is set, skipping translation.",
+      ),
+    );
+    expect(glob).not.toHaveBeenCalled();
+
+    // Cleanup
+    delete process.env.ASTRO_LLM_SKIP_TRANSLATE;
+  });
 });
