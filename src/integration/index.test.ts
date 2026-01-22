@@ -690,9 +690,7 @@ import { comp } from './components/Comp.astro';
       sourceLang: "en",
       targetLangs: ["es"],
       banner: {
-        es: {
-          content: "Welcome to the new version!",
-        },
+        es: "Welcome to the new version!",
       },
       openai: { apiKey: "test" },
     });

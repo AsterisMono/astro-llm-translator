@@ -8,7 +8,7 @@ export class Translator {
   private model: string;
   private customInstructions?: string;
   private dictionary?: Record<string, string>;
-  private banner?: Record<string, { content: string }>;
+  private banner?: Record<string, string>;
 
   constructor(options: TranslatorOptions) {
     const apiKey =
@@ -144,7 +144,7 @@ ${JSON.stringify(payload, null, 2)}
 
     // Inject Banner
     if (this.banner && this.banner[targetLang]) {
-      translatedData.banner = this.banner[targetLang];
+      translatedData.banner = { content: this.banner[targetLang] };
     }
 
     // 6. Post-process (Adjust paths)

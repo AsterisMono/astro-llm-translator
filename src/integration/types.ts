@@ -6,7 +6,7 @@ export const TranslatorOptionsSchema = z.object({
   contentDir: z.string().optional(),
   customInstructions: z.string().optional(),
   dictionary: z.record(z.string()).optional(),
-  banner: z.record(z.object({ content: z.string() })).optional(),
+  banner: z.record(z.string()).optional(),
   openai: z
     .object({
       baseURL: z.string().url().optional(),
