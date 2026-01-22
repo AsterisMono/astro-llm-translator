@@ -49,7 +49,27 @@ export default defineConfig({
 | `contentDir` | `string` | `'src/content/docs'` | Directory relative to project root containing your content. |
 | `customInstructions` | `string` | `undefined` | Additional instructions to guide the translator (e.g. "Use a friendly tone"). |
 | `dictionary` | `Record<string, string>` | `{}` | Key-value pairs of terms to force translation for (e.g. `{'Astro': 'AstroFramework'}`). |
+| `banner` | `Record<string, { content: string }>` | `{}` | Optional configuration to inject banner content into the frontmatter of translated files. |
 | `openai` | `object` | `{}` | Optional configuration for the LLM client. |
+
+### Banner Configuration
+
+You can inject a banner message into the frontmatter of translated files (e.g., to warn users that the content is AI-translated).
+
+```javascript
+llmTranslator({
+  // ...
+  banner: {
+    en: {
+      content: "This content is AI-translated."
+    },
+    es: {
+      content: "Este contenido ha sido traducido por IA."
+    }
+  }
+})
+```
+
 
 ### OpenAI Options (`openai`)
 

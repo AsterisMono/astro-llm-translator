@@ -684,4 +684,50 @@ import { comp } from './components/Comp.astro';
       }),
     );
   });
+
+  it("should inject banner into frontmatter", async () => {
+    const integration = llmTranslator({
+      sourceLang: "en",
+      targetLangs: ["es"],
+      banner: {
+        es: {
+          content: "Welcome to the new version!",
+        },
+      },
+      openai: { apiKey: "test" },
+    });
+    const setupHook = integration.hooks["astro:config:setup"];
+
+    (fs.readFile as any).mockImplementation((path: string) => {
+      if (path.endsWith(".json")) return Promise.resolve("{}");
+      return Promise.resolve("Content");
+    });
+
+    (glob as any).mockResolvedValue(["banner.md"]);
+    (fs.mkdir as any).mockResolvedValue(undefined);
+    (fs.writeFile as any).mockResolvedValue(undefined);
+
+    mockCreate.mockResolvedValue({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({ body: "Translated content" }),
+          },
+        },
+      ],
+    });
+
+    // Run hook
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
+
+    expect(fs.writeFile).toHaveBeenCalledWith(
+      expect.stringContaining("es/banner.md"),
+      expect.stringContaining("banner:"),
+    );
+    expect(fs.writeFile).toHaveBeenCalledWith(
+      expect.stringContaining("es/banner.md"),
+      expect.stringContaining("content: Welcome to the new version!"),
+    );
+  });
 });
