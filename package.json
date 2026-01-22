@@ -5,14 +5,18 @@
   "description": "Astro integration to automatically translate content using LLMs.",
   "keywords": [
     "astro",
+    "withastro",
     "astro-integration",
     "i18n",
     "translation",
     "llm",
-    "openai"
+    "openai",
+    "utils"
   ],
   "author": "Noa Virellia",
   "license": "GPL-3.0-only",
+  "homepage": "https://github.com/AsterisMono/astro-llm-translator",
+  "repository": "github:AsterisMono/astro-llm-translator",
   "exports": {
     ".": {
       "types": "./dist/integration/index.d.ts",
