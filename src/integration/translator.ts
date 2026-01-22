@@ -8,7 +8,6 @@ export class Translator {
   private model: string;
   private customInstructions?: string;
   private dictionary?: Record<string, string>;
-  private banner?: Record<string, string>;
 
   constructor(options: TranslatorOptions) {
     const apiKey =
@@ -31,7 +30,6 @@ export class Translator {
     this.openai = new OpenAI({ apiKey, baseURL });
     this.customInstructions = options.customInstructions;
     this.dictionary = options.dictionary;
-    this.banner = options.banner;
   }
 
   async translateSegment(segment: string, targetLang: string): Promise<string> {
@@ -140,11 +138,6 @@ ${JSON.stringify(payload, null, 2)}
     if (translatedData.slug) {
       const cleanSlug = translatedData.slug.replace(/^\/+/, "");
       translatedData.slug = `${targetLang}/${cleanSlug}`;
-    }
-
-    // Inject Banner
-    if (this.banner && this.banner[targetLang]) {
-      translatedData.banner = { content: this.banner[targetLang] };
     }
 
     // 6. Post-process (Adjust paths)

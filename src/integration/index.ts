@@ -7,13 +7,18 @@ import "dotenv/config";
 import { StateManager } from "./state-manager";
 import { Translator } from "./translator";
 import { type TranslatorOptions, TranslatorOptionsSchema } from "./types";
-import { computeHash, getKey } from "./utils";
+import { computeHash, ensureBanner, getKey } from "./utils";
 
 export default function llmTranslator(
   inputOptions: TranslatorOptions,
 ): AstroIntegration {
   const options = TranslatorOptionsSchema.parse(inputOptions);
-  const { sourceLang, targetLangs, contentDir = "src/content/docs" } = options;
+  const {
+    sourceLang,
+    targetLangs,
+    contentDir = "src/content/docs",
+    banner,
+  } = options;
 
   return {
     name: "astro-llm-translator",
@@ -214,7 +219,14 @@ export default function llmTranslator(
                   logger,
                 );
 
-                await fs.writeFile(targetFilePath, translatedContent);
+                const finalContent = ensureBanner(
+                  translatedContent,
+                  banner?.[lang],
+                );
+                await fs.writeFile(
+                  targetFilePath,
+                  finalContent || translatedContent,
+                );
                 stateManager.markLanguageCompleted(key, lang);
                 await stateManager.saveTranslationState();
 
@@ -225,6 +237,27 @@ export default function llmTranslator(
                 );
               }
             } else {
+              // --- Skip Path (Check for banner updates) ---
+              const bannerText = banner?.[lang];
+              if (bannerText) {
+                try {
+                  const existingContent = await fs.readFile(
+                    targetFilePath,
+                    "utf-8",
+                  );
+                  const updatedContent = ensureBanner(
+                    existingContent,
+                    bannerText,
+                  );
+                  if (updatedContent) {
+                    await fs.writeFile(targetFilePath, updatedContent);
+                    logger.info(`Updated banner for ${file} (${lang})`);
+                  }
+                } catch (e) {
+                  logger.warn(`Failed to update banner for ${file} (${lang})`);
+                }
+              }
+
               // Skipping log to reduce noise, or keep debug level
               logger.info(`Skipping ${file} (${lang}) - up to date.`);
             }

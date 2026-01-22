@@ -67,3 +67,35 @@ export function getKey(content: string, relativePath: string): string {
   }
   return relativePath.normalize("NFC");
 }
+
+/**
+ * Injects or updates the banner in the frontmatter.
+ * Returns the updated content string if changes were made, or null if no changes were needed.
+ */
+export function ensureBanner(
+  content: string,
+  bannerText: string | undefined,
+): string | null {
+  if (!bannerText) return null;
+
+  try {
+    const parsed = matter(content);
+    const currentBanner = parsed.data.banner;
+
+    // Check if banner is already up to date
+    if (
+      currentBanner &&
+      typeof currentBanner === "object" &&
+      currentBanner.content === bannerText
+    ) {
+      return null;
+    }
+
+    // Update banner
+    parsed.data.banner = { content: bannerText };
+    return matter.stringify(parsed.content, parsed.data);
+  } catch (e) {
+    // If parsing fails, return original content
+    return null;
+  }
+}

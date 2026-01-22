@@ -728,4 +728,63 @@ import { comp } from './components/Comp.astro';
       expect.stringContaining("content: Welcome to the new version!"),
     );
   });
+
+  it("should update banner on skipped files when banner config changes", async () => {
+    const integration = llmTranslator({
+      sourceLang: "en",
+      targetLangs: ["es"],
+      banner: {
+        es: "NEW BANNER",
+      },
+      openai: { apiKey: "test" },
+    });
+    const setupHook = integration.hooks["astro:config:setup"];
+
+    const content = "Source Content";
+    const hash = createHash("sha256").update(content).digest("hex");
+
+    // State says completed
+    const mockState = {
+      "file.md": {
+        sourceHash: hash,
+        relativePath: "file.md",
+        completedLangs: ["es"],
+      },
+    };
+
+    (fs.readFile as any).mockImplementation((path: string) => {
+      if (path.endsWith(".translator.json"))
+        return Promise.resolve(JSON.stringify(mockState));
+      if (path.endsWith(".translator-segments.json"))
+        return Promise.resolve("{}");
+      // Simulate existing translated file with OLD banner
+      if (path.includes("es/file.md")) {
+        return Promise.resolve(
+          "---\ntitle: Old\nbanner:\n  content: OLD BANNER\n---\nBody",
+        );
+      }
+      return Promise.resolve(content);
+    });
+
+    (glob as any).mockResolvedValue(["file.md"]);
+    (fs.mkdir as any).mockResolvedValue(undefined);
+    (fs.writeFile as any).mockResolvedValue(undefined);
+    (fs.access as any).mockResolvedValue(undefined);
+
+    // Run hook
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
+
+    // Should NOT call OpenAI
+    expect(mockCreate).not.toHaveBeenCalled();
+
+    // Should write file with NEW banner
+    expect(fs.writeFile).toHaveBeenCalledWith(
+      expect.stringContaining("es/file.md"),
+      expect.stringContaining("content: NEW BANNER"),
+    );
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      expect.stringContaining("Updated banner for file.md (es)"),
+    );
+  });
 });
