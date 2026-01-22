@@ -1,7 +1,7 @@
 {
   "name": "astro-llm-translator",
   "type": "module",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Astro integration to automatically translate content using LLMs.",
   "keywords": [
     "astro",
