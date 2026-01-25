@@ -10,6 +10,8 @@ export class StateManager {
   public translationState: TranslationState = {};
   public segmentState: SegmentState = {};
 
+  private saveQueue: Promise<void> = Promise.resolve();
+
   constructor(rootDir: string) {
     this.rootDir = rootDir;
     this.stateFilePath = path.join(rootDir, "src", ".translator.json");
@@ -37,25 +39,39 @@ export class StateManager {
   }
 
   async saveTranslationState(): Promise<void> {
-    try {
-      await fs.writeFile(
-        this.stateFilePath,
-        JSON.stringify(this.translationState, null, 2),
-      );
-    } catch (e) {
-      console.error(`Failed to save translation state: ${e}`);
-    }
+    this.saveQueue = this.saveQueue
+      .then(async () => {
+        try {
+          await fs.writeFile(
+            this.stateFilePath,
+            JSON.stringify(this.translationState, null, 2),
+          );
+        } catch (e) {
+          console.error(`Failed to save translation state: ${e}`);
+        }
+      })
+      .catch((e) => {
+        console.error(`Save queue error (Translation): ${e}`);
+      });
+    return this.saveQueue;
   }
 
   async saveSegmentState(): Promise<void> {
-    try {
-      await fs.writeFile(
-        this.segmentStateFilePath,
-        JSON.stringify(this.segmentState, null, 2),
-      );
-    } catch (e) {
-      console.error(`Failed to save segment state: ${e}`);
-    }
+    this.saveQueue = this.saveQueue
+      .then(async () => {
+        try {
+          await fs.writeFile(
+            this.segmentStateFilePath,
+            JSON.stringify(this.segmentState, null, 2),
+          );
+        } catch (e) {
+          console.error(`Failed to save segment state: ${e}`);
+        }
+      })
+      .catch((e) => {
+        console.error(`Save queue error (Segment): ${e}`);
+      });
+    return this.saveQueue;
   }
 
   updateTranslationEntry(

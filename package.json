@@ -50,6 +50,7 @@
     "github-slugger": "^2.0.0",
     "glob": "^13.0.0",
     "gray-matter": "^4.0.3",
+    "p-limit": "^7.2.0",
     "zod": "3"
   },
   "peerDependencies": {
