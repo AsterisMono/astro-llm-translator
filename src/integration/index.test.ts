@@ -810,4 +810,37 @@ import { comp } from './components/Comp.astro';
     // Cleanup
     delete process.env.ASTRO_LLM_SKIP_TRANSLATE;
   });
+
+  it("should NOT write file or update state when LLM API fails", async () => {
+    const integration = llmTranslator({
+      sourceLang: "en",
+      targetLangs: ["es"],
+      openai: { apiKey: "test" },
+    });
+    const setupHook = integration.hooks["astro:config:setup"];
+
+    (fs.readFile as any).mockImplementation((path: string) => {
+      if (path.endsWith(".json")) return Promise.resolve("{}");
+      return Promise.resolve("Some content");
+    });
+
+    (glob as any).mockResolvedValue(["fail.md"]);
+    (fs.mkdir as any).mockResolvedValue(undefined);
+    (fs.writeFile as any).mockResolvedValue(undefined);
+
+    mockCreate.mockRejectedValueOnce(new Error("API Error"));
+
+    // Run hook
+    // @ts-expect-error
+    await setupHook({ command: "build", logger: mockLogger });
+
+    expect(fs.writeFile).not.toHaveBeenCalledWith(
+      expect.stringContaining("es/fail.md"),
+      expect.anything(),
+    );
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.stringContaining("Failed to translate fail.md to es"),
+      expect.any(Error),
+    );
+  });
 });
