@@ -66,9 +66,7 @@ Original: "${segment}"
     try {
       parsed = matter(content);
     } catch (e) {
-      const msg = `Failed to parse source content: ${e}`;
-      logger ? logger.error(msg) : console.error(msg);
-      return content;
+      throw new Error(`Failed to parse source content: ${e}`);
     }
 
     const { data, content: body } = parsed;
@@ -111,19 +109,24 @@ ${JSON.stringify(payload, null, 2)}
     `;
 
     // 4. Call API
-    let translatedPayload: Record<string, string> = { ...payload };
-    try {
-      const completion = await this.openai.chat.completions.create({
-        messages: [{ role: "user", content: prompt }],
-        model: this.model,
-        response_format: { type: "json_object" },
-      });
+    const completion = await this.openai.chat.completions.create({
+      messages: [{ role: "user", content: prompt }],
+      model: this.model,
+      response_format: { type: "json_object" },
+    });
 
-      const responseContent = completion.choices[0].message.content || "{}";
+    const responseContent = completion.choices[0].message.content;
+    if (!responseContent) {
+      throw new Error(`LLM returned empty response for ${targetLang}`);
+    }
+
+    let translatedPayload: Record<string, string>;
+    try {
       translatedPayload = JSON.parse(responseContent);
     } catch (e) {
-      const msg = `LLM Translation failed for ${targetLang}: ${e}`;
-      logger ? logger.error(msg) : console.error(msg);
+      throw new Error(
+        `Failed to parse LLM response as JSON for ${targetLang}: ${e}`,
+      );
     }
 
     // 5. Reconstruct Data

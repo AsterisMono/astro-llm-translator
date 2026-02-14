@@ -148,8 +148,9 @@ export class TranslationOrchestrator {
 
             this.logger.info(`✓ Translated ${file} to ${lang}`);
           } catch (error) {
-            this.logger.error(
-              `Failed to translate ${file} to ${lang}: ${error}`,
+            (this.logger as any).error(
+              `Failed to translate ${file} to ${lang}`,
+              error,
             );
           }
         } else {
