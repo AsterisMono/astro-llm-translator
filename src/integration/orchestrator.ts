@@ -131,7 +131,6 @@ export class TranslationOrchestrator {
               lang,
               sourceFilePath,
               targetFilePath,
-              this.logger,
             );
 
             const finalContent = ensureBanner(

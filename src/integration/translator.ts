@@ -59,7 +59,6 @@ Original: "${segment}"
     targetLang: string,
     sourceFilePath: string,
     targetFilePath: string,
-    logger?: any,
   ): Promise<string> {
     // 1. Parse source content
     let parsed: matter.GrayMatterFile<string>;
