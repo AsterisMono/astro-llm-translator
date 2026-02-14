@@ -41,9 +41,9 @@ Prevent generation of invalid/fallback files when the LLM API encounters an erro
 - New test case in `src/integration/index.test.ts` verifying `fs.writeFile` is NOT called on API error.
 
 ### Definition of Done
-- [ ] `npm test` passes with the new test case.
-- [ ] Logic explicitly throws on API error or invalid JSON.
-- [ ] State is not updated for failed files.
+- [x] `npm test` passes with the new test case.
+- [x] Logic explicitly throws on API error or invalid JSON.
+- [x] State is not updated for failed files.
 
 ### Must Have
 - Explicit error throwing in `Translator.translateContent`.
@@ -103,8 +103,8 @@ Scenario: LLM API Failure prevents file write
   - `src/integration/index.test.ts:319` - Example of mocking OpenAI response.
 
   **Acceptance Criteria**:
-  - [ ] Test file updated with new case.
-  - [ ] Test fails initially (if run against current code) or passes (after fix).
+  - [x] Test file updated with new case.
+  - [x] Test fails initially (if run against current code) or passes (after fix).
 
 - [x] 2. Update Translator to Throw on Error
 
@@ -127,9 +127,9 @@ Scenario: LLM API Failure prevents file write
   - `src/integration/translator.ts:115` - Current try-catch block to remove.
 
   **Acceptance Criteria**:
-  - [ ] `translateContent` throws error on API failure.
-  - [ ] `translateContent` throws error on invalid JSON.
-  - [ ] Regression test from Task 1 passes.
+  - [x] `translateContent` throws error on API failure.
+  - [x] `translateContent` throws error on invalid JSON.
+  - [x] Regression test from Task 1 passes.
 
 ---
 
@@ -141,5 +141,5 @@ npm test
 ```
 
 ### Final Checklist
-- [ ] New test case "should NOT write file..." passes.
-- [ ] `Translator.ts` code is cleaner (less silence-swallowing).
+- [x] New test case "should NOT write file..." passes.
+- [x] `Translator.ts` code is cleaner (less silence-swallowing).
